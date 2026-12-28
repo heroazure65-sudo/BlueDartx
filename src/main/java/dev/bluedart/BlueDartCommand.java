@@ -43,6 +43,11 @@ public final class BlueDartCommand implements CommandExecutor, TabCompleter {
                         + "&a" + team.displayName() + " " + sub + " saved."));
             }
             case "join" -> {
+                if (!sender.hasPermission("bluedart.play")) {
+                    sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                            + "&cYou don't have permission to join BlueDart."));
+                    return true;
+                }
                 if (!(sender instanceof Player player)) {
                     sender.sendMessage("This command can only be used in-game.");
                     return true;
