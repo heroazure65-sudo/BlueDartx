@@ -6,7 +6,6 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
-import java.util.ArrayList;
 import java.util.List;
 
 public final class BlueDartCommand implements CommandExecutor, TabCompleter {
@@ -24,12 +23,10 @@ public final class BlueDartCommand implements CommandExecutor, TabCompleter {
         }
 
         String sub = args[0].toLowerCase();
-        if (sub.equals("start") || sub.equals("stop") || sub.equals("setflag")
-                || sub.equals("setspawn")) {
-            if (!sender.hasPermission("bluedart.admin")) {
-                sender.sendMessage(plugin.messagePrefix() + "&cYou don't have permission.");
-                return true;
-            }
+        if (List.of("start", "stop", "setflag", "setspawn").contains(sub)
+                && !sender.hasPermission("bluedart.admin")) {
+            sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix() + "&cYou don't have permission."));
+            return true;
         }
 
         switch (sub) {
@@ -42,7 +39,8 @@ public final class BlueDartCommand implements CommandExecutor, TabCompleter {
                 Team team = Team.fromArgument(args[1]);
                 if (team == null) return usage(sender, "/bd " + sub + " <red|blue>");
                 plugin.games().saveLocation(team, sub.equals("setflag") ? "flags" : "spawns", player.getLocation());
-                sender.sendMessage(plugin.messagePrefix() + "&a" + team.displayName() + " " + sub + " saved.");
+                sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                        + "&a" + team.displayName() + " " + sub + " saved."));
             }
             case "join" -> {
                 if (!(sender instanceof Player player)) {
@@ -52,27 +50,34 @@ public final class BlueDartCommand implements CommandExecutor, TabCompleter {
                 if (args.length < 2) return usage(sender, "/bd join <red|blue>");
                 Team team = Team.fromArgument(args[1]);
                 if (team == null) return usage(sender, "/bd join <red|blue>");
-                if (!plugin.games().join(player, team)) sender.sendMessage(plugin.messagePrefix() + "&cYou cannot change teams during a match.");
+                if (!plugin.games().join(player, team)) {
+                    sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                            + "&cYou cannot change teams during a match."));
+                }
             }
             case "leave" -> {
                 if (!(sender instanceof Player player)) return true;
                 plugin.games().leave(player);
-                sender.sendMessage(plugin.messagePrefix() + "&eYou left the match.");
+                sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix() + "&eYou left the match."));
             }
             case "start" -> {
-                if (!plugin.games().start()) sender.sendMessage(plugin.messagePrefix() + "&cSet both team flags and spawns first, or the match is already running.");
+                if (!plugin.games().start()) {
+                    sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                            + "&cSet both team flags and spawns first, or the match is already running."));
+                }
             }
             case "stop" -> plugin.games().stop("stopped by administrator");
-            case "status" -> sender.sendMessage(plugin.messagePrefix() + (plugin.games().state() == GameManager.MatchState.RUNNING
-                    ? "&aRunning" : "&eStopped") + " &7| &cRed " + plugin.games().score(Team.RED)
-                    + " &7- &9Blue " + plugin.games().score(Team.BLUE));
+            case "status" -> sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                    + (plugin.games().state() == GameManager.MatchState.RUNNING ? "&aRunning" : "&eStopped")
+                    + " &7| &cRed " + plugin.games().score(Team.RED)
+                    + " &7- &9Blue " + plugin.games().score(Team.BLUE)));
             default -> help(sender);
         }
         return true;
     }
 
     private boolean usage(CommandSender sender, String usage) {
-        sender.sendMessage(plugin.messagePrefix() + "&eUsage: " + usage);
+        sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix() + "&eUsage: " + usage));
         return true;
     }
 
@@ -96,6 +101,6 @@ public final class BlueDartCommand implements CommandExecutor, TabCompleter {
         if (args.length == 2 && List.of("join", "setspawn", "setflag").contains(args[0].toLowerCase())) {
             return List.of("red", "blue").stream().filter(value -> value.startsWith(args[1].toLowerCase())).toList();
         }
-        return new ArrayList<>();
+        return List.of();
     }
 }
