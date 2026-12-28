@@ -52,7 +52,8 @@ h1{font-size:clamp(23px,4vw,34px);letter-spacing:-1px;margin:0 0 5px}.sub{color:
 <div class="row"><button class="btn primary" id="startBtn">Start match</button><button class="btn ghost" id="resetBtn">Reset preview</button><button class="btn red" id="stopBtn" disabled>Stop match</button></div>
 <div class="row"><button class="btn" id="blueBtn" disabled>Control Blue player</button><button class="btn" id="redBtn" disabled>Control Red player</button></div>
 <div class="row"><button class="btn green" id="enemyBtn" disabled>Run to enemy flag</button><button class="btn" id="homeBtn" disabled>Return to own base</button></div>
-<div class="row"><button class="btn" id="deathBtn" disabled>Simulate death</button><button class="btn" id="recoverBtn" disabled>Recover / steal dropped flag</button></div>
+<div class="row"><button class="btn" id="deathBtn" disabled>Simulate death</button><button class="btn" id="droppedBtn" disabled>Go to dropped flag</button></div>
+<div class="row"><button class="btn" id="recoverBtn" disabled>Pick up dropped flag</button><button class="btn" id="despawnBtn" disabled>Simulate item despawn</button></div>
 <p class="hint" id="controlHint">Start a match to enable the players and controls. Both teams are pre-joined in this demonstration.</p>
 </div>
 </main>
@@ -83,7 +84,7 @@ $("blueFlag").style.opacity=state.home.BLUE?"1":".12";$("redFlag").style.opacity
 const d=$("dropFlag");if(state.dropped){d.setAttribute("transform","translate("+state.dropped.x+" "+state.dropped.y+")");d.style.display="";d.querySelector("path:last-child").setAttribute("fill",state.dropped.team==="BLUE"?"#4d9dff":"#f0525e")}else d.style.display="none";
 $("flagStatus").textContent=(state.home.BLUE?"Blue flag home":"Blue flag away")+" · "+(state.home.RED?"Red flag home":"Red flag away")+(state.carrier?" · "+teamName(state.carrier.team)+" player carrying "+teamName(state.carrier.flag)+" flag":"");
 $("startBtn").disabled=state.running;$("stopBtn").disabled=!state.running;
-["blueBtn","redBtn","enemyBtn","homeBtn","deathBtn","recoverBtn"].forEach(id=>$(id).disabled=!state.running||state.locked);
+["blueBtn","redBtn","enemyBtn","homeBtn","deathBtn","droppedBtn","recoverBtn","despawnBtn"].forEach(id=>$(id).disabled=!state.running||state.locked);
 $("blueBtn").className="btn"+(state.controlled==="BLUE"?" primary":"");$("redBtn").className="btn"+(state.controlled==="RED"?" red":"");
 $("controlHint").textContent=state.running?(teamName(state.controlled)+" player selected. Use the action buttons to move and trigger the real plugin rules."):"Start a match to enable the players and controls. Both teams are pre-joined in this demonstration.";
 }
@@ -96,7 +97,9 @@ if(state.carrier&&state.carrier.team===t&&state.carrier.flag!==t&&state.home[t]&
 }
 function select(t){state.controlled=t;log(teamName(t)+" player selected.");render()}
 function death(){const t=state.controlled;if(!state.carrier||state.carrier.team!==t){log(teamName(t)+" player died. No flag was being carried.");return}const carried=state.carrier.flag;state.dropped={team:carried,x:state.pos[t].x,y:state.pos[t].y};state.carrier=null;state.home[carried]=false;setPos(t,spawn[t]);log(teamName(t)+" player died: "+teamName(carried)+" flag dropped. Player respawned at "+teamName(t)+" spawn.");render()}
-function recover(){if(!state.dropped){log("There is no dropped flag to recover.");return}const t=state.controlled,ft=state.dropped.team;if(t===ft){state.home[ft]=true;state.dropped=null;log(teamName(t)+" defender recovered their team's dropped flag.")}else{state.carrier={team:t,flag:ft};state.dropped=null;log(teamName(t)+" attacker picked up the dropped "+teamName(ft)+" flag. Carrier glow activated.")}render()}
+function goToDropped(){if(!state.dropped){log("There is no dropped flag on the field.");return}move(state.controlled,{x:state.dropped.x,y:state.dropped.y})}
+function recover(){if(!state.dropped){log("There is no dropped flag to pick up.");return}const t=state.controlled,ft=state.dropped.team;if(Math.hypot(state.pos[t].x-state.dropped.x,state.pos[t].y-state.dropped.y)>1.6){log("Get within the dropped item's pickup range first. Use Go to dropped flag.");return}if(t===ft){state.home[ft]=true;state.dropped=null;log(teamName(t)+" defender recovered their team's dropped flag.")}else{state.carrier={team:t,flag:ft};state.dropped=null;log(teamName(t)+" attacker picked up the dropped "+teamName(ft)+" flag. Carrier glow activated.")}render()}
+function despawn(){if(!state.dropped){log("There is no dropped item waiting to despawn.");return}const ft=state.dropped.team;state.dropped=null;state.home[ft]=true;log("Dropped "+teamName(ft)+" flag item despawned; BlueDart returned the flag to its base.");render()}
 function stop(announce){if(!state.running)return;state.running=false;state.carrier=null;state.dropped=null;state.home.BLUE=true;state.home.RED=true;render();if(announce!==false)log("Match stopped. Both flags returned home.");if(tick){clearInterval(tick);tick=null}}
 function reset(){if(tick){clearInterval(tick);tick=null}state.running=false;state.score={BLUE:0,RED:0};state.home={BLUE:true,RED:true};state.carrier=null;state.dropped=null;state.controlled="BLUE";state.seconds=0;state.locked=false;setPos("BLUE",spawn.BLUE);setPos("RED",spawn.RED);$("eventLog").innerHTML="";log("Preview reset. Both flags are home.");render()}
 $("startBtn").addEventListener("click",()=>{if(state.running)return;state.running=true;state.score={BLUE:0,RED:0};state.home={BLUE:true,RED:true};state.carrier=null;state.dropped=null;state.seconds=0;setPos("BLUE",spawn.BLUE);setPos("RED",spawn.RED);log("Match started! Both teams teleported to their saved spawns.");if(tick)clearInterval(tick);tick=setInterval(()=>{state.seconds++;render()},1000);render()});
@@ -104,7 +107,7 @@ $("resetBtn").addEventListener("click",reset);$("stopBtn").addEventListener("cli
 $("blueBtn").addEventListener("click",()=>select("BLUE"));$("redBtn").addEventListener("click",()=>select("RED"));
 $("enemyBtn").addEventListener("click",()=>move(state.controlled,flag[other(state.controlled)]));
 $("homeBtn").addEventListener("click",()=>move(state.controlled,flag[state.controlled]));
-$("deathBtn").addEventListener("click",death);$("recoverBtn").addEventListener("click",recover);
+$("deathBtn").addEventListener("click",death);$("droppedBtn").addEventListener("click",goToDropped);$("recoverBtn").addEventListener("click",recover);$("despawnBtn").addEventListener("click",despawn);
 reset();
 })();
 </script>
