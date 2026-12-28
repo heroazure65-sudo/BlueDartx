@@ -94,6 +94,27 @@ public final class BlueDartCommand implements CommandExecutor, TabCompleter {
                         + " &8| &c" + plugin.games().players(Team.RED)
                         + " &7vs &9" + plugin.games().players(Team.BLUE)));
             }
+            case "coins" -> {
+                if (!(sender instanceof Player player)) return true;
+                sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                        + "&fWallet: &6" + plugin.games().coins(player) + " coins."));
+            }
+            case "stats" -> {
+                if (sender instanceof Player player) plugin.games().showStats(player);
+            }
+            case "shop" -> {
+                if (sender instanceof Player player) plugin.games().showShop(player);
+            }
+            case "buy" -> {
+                if (!(sender instanceof Player player)) return true;
+                if (args.length < 2) return usage(sender, "/bd buy <speed|shield|gap|pearl|arrows>");
+                plugin.games().buyItem(player, args[1]);
+            }
+            case "upgrade" -> {
+                if (!(sender instanceof Player player)) return true;
+                if (args.length < 2) return usage(sender, "/bd upgrade <swift|fortify|power>");
+                plugin.games().buyTeamUpgrade(player, args[1]);
+            }
             default -> help(sender);
         }
         return true;
@@ -113,6 +134,11 @@ public final class BlueDartCommand implements CommandExecutor, TabCompleter {
         sender.sendMessage(BlueDartPlugin.color("&e/bd join <red|blue|auto> &7- Join a balanced team"));
         sender.sendMessage(BlueDartPlugin.color("&e/bd leave &7- Leave your team"));
         sender.sendMessage(BlueDartPlugin.color("&e/bd status &7- View match score and timer"));
+        sender.sendMessage(BlueDartPlugin.color("&e/bd coins &7- View your coin balance"));
+        sender.sendMessage(BlueDartPlugin.color("&e/bd stats &7- View your match statistics"));
+        sender.sendMessage(BlueDartPlugin.color("&e/bd shop &7- Browse match items"));
+        sender.sendMessage(BlueDartPlugin.color("&e/bd buy <item> &7- Purchase a match item"));
+        sender.sendMessage(BlueDartPlugin.color("&e/bd upgrade <name> &7- Buy a team upgrade"));
         if (sender.hasPermission("bluedart.admin")) {
             sender.sendMessage(BlueDartPlugin.color("&c/bd setspawn <red|blue> &7- Set team spawn"));
             sender.sendMessage(BlueDartPlugin.color("&c/bd setflag <red|blue> &7- Set team flag"));
@@ -124,8 +150,17 @@ public final class BlueDartCommand implements CommandExecutor, TabCompleter {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length == 1) {
-            return List.of("help", "join", "leave", "status", "setspawn", "setflag", "start", "stop")
+            return List.of("help", "join", "leave", "status", "coins", "stats", "shop",
+                            "buy", "upgrade", "setspawn", "setflag", "start", "stop")
                     .stream().filter(value -> value.startsWith(args[0].toLowerCase())).toList();
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("buy")) {
+            return List.of("speed", "shield", "gap", "pearl", "arrows")
+                    .stream().filter(value -> value.startsWith(args[1].toLowerCase())).toList();
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("upgrade")) {
+            return List.of("swift", "fortify", "power")
+                    .stream().filter(value -> value.startsWith(args[1].toLowerCase())).toList();
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("join")) {
             return List.of("red", "blue", "auto")
