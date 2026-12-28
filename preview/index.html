@@ -97,7 +97,7 @@ $("scoreTarget").textContent="FIRST TO "+state.target+" · "+(state.running?Stri
 $("blueGlow").style.opacity=state.carrier&&state.carrier.team==="BLUE"?"1":"0";
 $("redGlow").style.opacity=state.carrier&&state.carrier.team==="RED"?"1":"0";
 $("blueFlag").style.opacity=state.home.BLUE?"1":".12";$("redFlag").style.opacity=state.home.RED?"1":".12";
-const d=$("dropFlag");if(state.dropped){d.setAttribute("transform","translate("+state.dropped.x+" "+state.dropped.y+")");d.style.display="";d.querySelector("path:last-child").setAttribute("fill",state.dropped.team==="BLUE"?"#4d9dff":"#f0525e")}else d.style.display="none";
+const d=$("dropFlag");if(state.dropped){d.removeAttribute("display");d.setAttribute("transform","translate("+state.dropped.x+" "+state.dropped.y+")");d.querySelector("path:last-child").setAttribute("fill",state.dropped.team==="BLUE"?"#4d9dff":"#f0525e")}else{d.setAttribute("display","none")}
 $("flagStatus").textContent=(state.home.BLUE?"Blue flag home":"Blue flag away")+" · "+(state.home.RED?"Red flag home":"Red flag away")+(state.carrier?" · "+teamName(state.carrier.team)+" player carrying "+teamName(state.carrier.flag)+" flag":"");
 $("startBtn").disabled=state.running;$("stopBtn").disabled=!state.running;
 ["blueBtn","redBtn","enemyBtn","homeBtn","deathBtn","droppedBtn","recoverBtn","despawnBtn"].forEach(id=>$(id).disabled=!state.running||state.locked);
