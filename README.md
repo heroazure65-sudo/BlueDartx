@@ -69,6 +69,14 @@ Players join with \`/bd join auto\` for automatic team balancing, or choose a si
 - Defenders can recover their dropped flag; attackers can steal it
 - Dropped flags return home if left until despawn
 - Players respawn at their saved team spawn during an active match
+- Temporary spawn protection and a protected spawn radius to reduce spawn-killing
+- Flag carriers move more slowly and regain their previous movement speed when the flag is dropped or returned
+- Dropped flags are recovered automatically if their item is destroyed or the configured recovery timer expires
+- Matches end if one team has no online players for the configured forfeit grace period
+- Persistent player coins, kill/assist/capture/return rewards and a configurable item shop
+- Shared team credits earned through objectives and combat
+- Three purchasable team upgrades: Swift (Speed), Fortify (Resistance) and Power (Strength), each with two levels
+- Post-match top-player summary and per-player match statistics
 
 ## Configuration
 
