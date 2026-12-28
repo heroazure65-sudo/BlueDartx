@@ -67,7 +67,7 @@ exec 3>server.stdin
 
 cleanup() {
   if kill -0 "$SERVER_PID" 2>/dev/null; then
-    printf 'stop\\n' >&3 || true
+    printf 'stop\n' >&3 || true
     for _ in $(seq 1 30); do
       kill -0 "$SERVER_PID" 2>/dev/null || break
       sleep 1
@@ -103,9 +103,9 @@ echo "Paper $MC_VERSION started and BlueDart enabled successfully."
 echo "::endgroup::"
 
 echo "::group::Run console smoke tests"
-printf 'bd status\\n' >&3
-printf 'bd help\\n' >&3
-printf 'bd start\\n' >&3
+printf 'bd status\n' >&3
+printf 'bd help\n' >&3
+printf 'bd start\n' >&3
 sleep 3
 
 if ! grep -q "BlueDart.*Stopped.*Red 0.*Blue 0" server.log; then
@@ -123,6 +123,6 @@ fi
 echo "PASS: plugin loads, /bd alias resolves, status works, help works, and start rejects an unconfigured arena."
 echo "::endgroup::"
 
-printf 'stop\\n' >&3
+printf 'stop\n' >&3
 wait "$SERVER_PID"
 trap - EXIT
