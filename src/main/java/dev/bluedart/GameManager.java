@@ -943,8 +943,12 @@ public final class GameManager {
         clearCarrierSlowdown(player.getUniqueId());
 
         Location dropLocation = player.getLocation();
-        if (dropLocation.getWorld() == null) {
+        if (dropLocation.getWorld() == null
+                || dropLocation.getY() < dropLocation.getWorld().getMinHeight() + 1) {
             returnFlagHome(flagTeam);
+            Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                    + flagTeam.color() + flagTeam.displayName()
+                    + " &fflag returned safely because its carrier left the playable world."));
             refreshHud();
             return;
         }
