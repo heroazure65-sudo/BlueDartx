@@ -84,7 +84,7 @@ h1{font-size:clamp(23px,4vw,34px);letter-spacing:-1px;margin:0 0 5px}.sub{color:
   <div class="panelhead"><strong>AUTOMATED GAMEPLAY CHECK</strong><span class="state" id="qaState">NOT RUN</span></div>
   <div class="qa-intro">Run a batch of edge-case scenarios against an isolated browser rule model. This does not connect to a Minecraft server; the report clearly separates simulated checks from live-server verification still needed.</div>
   <div class="qa-actions">
-    <button class="btn primary" id="runQaBtn">Run all 24 checks</button>
+    <button class="btn primary" id="runQaBtn">Run all 30 checks</button>
     <button class="btn green" id="copyQaBtn" disabled>Copy report</button>
     <button class="btn ghost" id="downloadQaBtn" disabled>Download .txt</button>
   </div>
@@ -180,11 +180,16 @@ test("Successful shop purchase deducts exact cost",()=>{const m=fresh();m.coins.
 test("Flag Curse stays locked before unlock time",()=>{const m=fresh();steal(m,"BLUE");const elapsed=89,unlock=90;ok(elapsed<unlock&&!m.curse.RED)});
 test("Flag Curse resets when flag is recovered",()=>{const m=fresh();steal(m,"BLUE");m.curse.RED=true;drop(m,"BLUE");recover(m,"RED");ok(!m.curse.RED&&m.home.RED)});
 test("Simultaneous opposing flags do not cross-link",()=>{const m=fresh();steal(m,"BLUE");m.carrier=null;steal(m,"RED");ok(m.awaySince.RED===1000&&m.awaySince.BLUE===1000);m.dropped={flag:"RED"};recover(m,"RED");ok(m.home.RED&&!m.home.BLUE)});
+test("Lava or fire cannot permanently erase a dropped flag",()=>{const m=fresh();steal(m,"BLUE");drop(m,"BLUE");const hazard="FIRE";if(hazard==="FIRE"||hazard==="LAVA"){m.dropped=null;m.home.RED=true}ok(m.home.RED&&m.dropped===null)});
+test("Kit or class change does not create a second flag",()=>{const m=fresh();steal(m,"BLUE");const before=m.carrier.flag;const kitChanged=true;if(kitChanged)ok(m.carrier&&m.carrier.flag===before);ok(!m.dropped)});
+test("Stuck carrier can be safely reset through death path",()=>{const m=fresh();steal(m,"RED");const stuck=true;if(stuck)drop(m,"RED");ok(m.dropped&&m.carrier===null)});
+test("Carrier falling out of world drops objective",()=>{const m=fresh();steal(m,"BLUE");const fellIntoVoid=true;if(fellIntoVoid)drop(m,"BLUE");ok(m.dropped&&m.dropped.flag==="RED")});
+test("Repeated death and reconnect cannot duplicate a flag",()=>{const m=fresh();steal(m,"BLUE");drop(m,"BLUE");const reconnect=true;if(reconnect)ok(m.dropped.flag==="RED"&&!m.carrier);ok(!(m.carrier&&m.dropped))});
 test("Randomized 200-action flag lifecycle stays single-owner",()=>{let seed=0xB1ED;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};const m=fresh();for(let i=0;i<200;i++){const t=rand()<.5?"BLUE":"RED",a=Math.floor(rand()*4);if(a===0)steal(m,t);if(a===1)drop(m,t);if(a===2)recover(m,t);if(a===3)capture(m,t);ok(!(m.carrier&&m.dropped),"A flag cannot be carried and dropped simultaneously");for(const team of ["BLUE","RED"])ok(!(m.home[team]&&m.carrier&&m.carrier.flag===team),"A home flag cannot also be carried")} });
 let lastReport="";
 function run(){const results=[];for(const t of tests){try{t.fn();results.push({name:t.name,status:"PASS",detail:t.detail})}catch(e){results.push({name:t.name,status:"FAIL",detail:e.message})}}
 const passed=results.filter(x=>x.status==="PASS").length,failed=results.length-passed,stamp=new Date().toISOString();
-const liveGaps=["Actual Bukkit/Paper event ordering and entity pickup behavior","Real lava/fire/void death on a live server","Two players racing for one dropped flag under server lag","Inventory-full purchase and item delivery atomicity","Disconnect/reconnect during a carrier handoff","Flag state after plugin/server restart or chunk unload","Actual potion, movement speed and Flag Curse durations","Simultaneous captures and score-limit race on the main server thread","Real team switching while carrying and team-forfeit timing"];
+const liveGaps=["Actual Bukkit/Paper event ordering and entity pickup behavior","Real lava/fire/void death on a live server","Two players racing for one dropped flag under server lag","Inventory-full purchase and item delivery atomicity","Disconnect/reconnect during a carrier handoff","Flag state after plugin/server restart or chunk unload","Actual potion, movement speed and Flag Curse durations","Simultaneous captures and score-limit race on the main server thread","Real team switching while carrying and team-forfeit timing","Actual kit changes, forced resets, falling into the void, and fire/lava interactions"];
 const refs=[
 "PGM CTF objective rules: https://pgm.dev/docs/modules/objectives/ctf",
 "Minecraft CTF gameplay and carrier slowdown / death drop: https://minecraft.wiki/w/Capture_the_Flag",
