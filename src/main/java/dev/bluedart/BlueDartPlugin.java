@@ -23,6 +23,11 @@ public final class BlueDartPlugin extends JavaPlugin {
         getLogger().info("BlueDart enabled. Configure both teams' flags and spawns with /bd.");
     }
 
+    @Override
+    public void onDisable() {
+        if (gameManager != null) gameManager.cleanup();
+    }
+
     public GameManager games() {
         return gameManager;
     }
