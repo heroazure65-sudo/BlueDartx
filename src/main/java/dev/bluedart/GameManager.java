@@ -203,6 +203,13 @@ public final class GameManager {
         teams.remove(player.getUniqueId());
     }
 
+    public void handleRespawn(org.bukkit.event.player.PlayerRespawnEvent event) {
+        if (state != MatchState.RUNNING) return;
+        Team team = teamOf(event.getPlayer());
+        Location spawn = team == null ? null : spawns.get(team);
+        if (spawn != null) event.setRespawnLocation(spawn.clone());
+    }
+
     public void handleFlagPickup(Entity collector, Item item,
                                  org.bukkit.event.entity.EntityPickupItemEvent event) {
         Team flagTeam = readFlagTeam(item);
