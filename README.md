@@ -1,48 +1,71 @@
-# 🤖 Slobos & Mr. Juice Aternos 24/7 Hosting Bot
+# BlueDart
 
-A Minecraft bot that helps keep an Aternos server online 24/7 by automatically joining it using a Mineflayer-based bot. Perfect for SMPs or small multiplayer servers that shut down when no players are online.
+**Capture the flag. Control the field. Bring your team home.**
 
----
+BlueDart is a team-based Capture the Flag plugin for Minecraft **1.21.x**, built against the Bukkit/Spigot API for compatibility with **Spigot, Paper and Purpur**.
 
-## ✨ Features
-*   ✅ **Auto-Connect**: Automatically joins your server.
-*   ✅ **Infinite Uptime**: Prevents AFK kicks and server shutdowns.
-*   ✅ **Smart Reconnect**: Automatically reconnects if the internet drops or server restarts.
-*   ✅ **Render-Ready**: Includes "Self-Ping" to run 24/7 for FREE on Render.com.
-*   ✅ **Plugin Support**: Compatible with Paper/Spigot/Bukkit (auto-auth included).
+## Requirements
 
----
+- Minecraft server 1.21.x
+- Java 21
+- Spigot, Paper or Purpur
+- Maven 3.9+ to build from source
 
-## 🛠️ Requirements
-*   **GitHub Account**
-*   **Aternos Server**
-*   **Render Account** (for 24/7 hosting)
-*   **Common Sense!** 🧠        
+## Build
 
----
+Run from the repository root:
 
-## 🚀 Setup Guide
+```bash
+mvn clean package
+```
 
-We have made setup super easy! Check out the guide below:
+The plugin JAR is generated in `target/`. Put it into the server's `plugins/` folder and restart.
 
-[**Detailed Google Doc Guide**](https://docs.google.com/document/d/1Fl0dRzP6O30ehp5-QcaB11IobF8I1JJhKUipzCWiCYA/edit?tab=t.0).
+## Configure an arena
 
----
+Stand at the desired locations and run:
 
-## ⚙️ Usage
-*   **Start**: Just turn on your Aternos server. The bot will join automatically.
-*   **Status**: Visit the Render URL to see a status dashboard.
-*   **Chat**: The bot logs chat to the console.
+```text
+/bd setspawn red
+/bd setspawn blue
+/bd setflag red
+/bd setflag blue
+```
 
----
+Players choose a side with `/bd join red` or `/bd join blue`. Start with `/bd start`.
 
-## ⚠️ Disclaimer
-This project is not affiliated with Aternos, Mojang, or Microsoft. Use at your own risk. Misuse may violate platform terms of service. This bot does not bypass Aternos queue limits; it only keeps the server active once it is online.
+## Player commands
 
----
+| Command | Purpose |
+|---|---|
+| `/bd join <red|blue>` | Join a team before the match |
+| `/bd leave` | Leave your team |
+| `/bd status` | View match state and score |
+| `/bd help` | Show commands |
 
-## ❤️ Credits
-*   **Slobos (Discord: sloboscc)** — Original creator & idea. (The GOAT 🐐)
-*   **Mr.Juice (Discord: Mr.Juice3046)** — Updates, Guide, & Maintenance.
+## Admin commands
 
-**License**: MIT License
+| Command | Permission | Purpose |
+|---|---|---|
+| `/bd setspawn <red|blue>` | `bluedart.admin` | Save a team spawn |
+| `/bd setflag <red|blue>` | `bluedart.admin` | Save a team's flag location |
+| `/bd start` | `bluedart.admin` | Start a match |
+| `/bd stop` | `bluedart.admin` | Stop a match |
+
+## Current implementation
+
+- Two teams with saved spawns and flag locations
+- Proximity-based flag pickup and capture
+- Configurable capture score limit
+- Death and disconnect return a carried flag to base
+- GitHub Actions build on pushes and pull requests
+
+## Roadmap
+
+- Physical flag items and dropped-flag recovery
+- Arena bounds, lobby and respawn flow
+- Team balancing and minimum-player checks
+- Spectator mode and player kits
+- Team roles, match events and arena setup GUI
+
+BlueDart is an early development build. Compatibility is targeted through the Spigot API; each server implementation and 1.21.x minor release still needs real-server testing.
