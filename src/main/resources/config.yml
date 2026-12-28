@@ -8,6 +8,31 @@ match:
   sidebar-enabled: true
   flag-pickup-radius: 1.6
   capture-radius: 2.5
+  flag-carrier-walk-speed: 0.15 # Normal player walk speed is 0.2
+  dropped-flag-return-seconds: 45 # Set to 0 to disable the recovery timer
+  spawn-protection-seconds: 4
+  spawn-protection-radius: 10.0 # Safe zone around each team's spawn
+  empty-team-forfeit-seconds: 15
+
+economy:
+  kill-reward: 10
+  assist-reward: 5
+  capture-reward: 30
+  flag-return-reward: 10
+  team-kill-credits: 5
+  team-assist-credits: 2
+  team-capture-credits: 15
+  team-return-credits: 5
+  shop:
+    speed-cost: 25
+    shield-cost: 30
+    golden-apple-cost: 35
+    ender-pearl-cost: 45
+    arrows-cost: 12
+  team-upgrades:
+    swift-cost: 70
+    fortify-cost: 80
+    power-cost: 90
 
 messages:
   prefix: "&8[&9Blue&cDart&8] "
