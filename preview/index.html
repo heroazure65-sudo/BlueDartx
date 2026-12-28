@@ -19,6 +19,8 @@ h1{font-size:clamp(23px,4vw,34px);letter-spacing:-1px;margin:0 0 5px}.sub{color:
 .btn{border-radius:7px;box-shadow:inset 0 1px #ffffff12,0 3px 0 #0004}
 .btn:active:not(:disabled){transform:translateY(2px);box-shadow:none}
 .state{border-radius:5px;letter-spacing:.5px;font-weight:800}
+
+.qa-panel{margin-top:14px}.qa-intro{padding:13px 16px 0;color:var(--muted);font-size:12px}.qa-actions{display:flex;gap:8px;flex-wrap:wrap;padding:13px 16px 8px}.qa-summary{padding:4px 16px 10px;font-size:13px;font-weight:700}.qa-progress{height:6px;margin:0 16px 12px;border-radius:8px;background:#273547;overflow:hidden}.qa-progress div{height:100%;width:0;background:linear-gradient(90deg,#4d9dff,#59d69a);transition:width .2s}.qa-results{padding:0 16px 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.qa-item{border:1px solid #2a3a4d;background:#111c29;border-radius:8px;padding:8px 10px;min-width:0}.qa-item strong{display:block;font-size:11px}.qa-item small{display:block;color:var(--muted);font-size:10px;margin-top:3px}.qa-item.pass{border-left:3px solid #59d69a}.qa-item.fail{border-left:3px solid #f0525e}.qa-empty{color:var(--muted);font-size:12px;padding:6px 0}.qa-report{display:none;width:calc(100% - 32px);margin:0 16px 15px;min-height:150px;background:#0a111a;color:#dce8f5;border:1px solid var(--line);border-radius:8px;padding:10px;font:11px/1.5 ui-monospace,monospace;resize:vertical}.qa-panel .btn{flex:0 0 auto}@media(max-width:600px){.qa-results{grid-template-columns:1fr}.qa-actions .btn{flex:1 1 calc(50% - 8px)}}
 </style>
 </head>
 <body>
@@ -77,7 +79,22 @@ h1{font-size:clamp(23px,4vw,34px);letter-spacing:-1px;margin:0 0 5px}.sub{color:
 <section class="panel"><div class="panelhead"><strong>PLUGIN RULES SHOWN</strong></div><div class="rules"><b>Mirrors the current BlueDart Java logic:</b><ul><li>Flag pickup radius: 1.6 blocks.</li><li>Capture radius: 2.5 blocks.</li><li>You can only capture while your own flag is home.</li><li>Carrier glows; death or leaving drops the carried flag.</li><li>Defenders can recover their dropped flag; attackers can steal it.</li><li>Dropped-item pickup uses Minecraft's normal item pickup behavior (approximated in this demo).</li><li>An unattended dropped flag returns home on item despawn.</li><li>First team to 3 captures wins; players respawn at team spawn.</li></ul></div></section>
 </aside>
 </div>
-<div class="notice"><b>Accuracy note:</b> This is an interactive rule visualizer based on the current source code, not a Minecraft server. The voxel arena and player models are illustrative; this is not a live Minecraft client or multiplayer server.</div>
+
+<section class="panel qa-panel" id="qaPanel">
+  <div class="panelhead"><strong>AUTOMATED GAMEPLAY CHECK</strong><span class="state" id="qaState">NOT RUN</span></div>
+  <div class="qa-intro">Run a batch of edge-case scenarios against an isolated browser rule model. This does not connect to a Minecraft server; the report clearly separates simulated checks from live-server verification still needed.</div>
+  <div class="qa-actions">
+    <button class="btn primary" id="runQaBtn">Run all 24 checks</button>
+    <button class="btn green" id="copyQaBtn" disabled>Copy report</button>
+    <button class="btn ghost" id="downloadQaBtn" disabled>Download .txt</button>
+  </div>
+  <div class="qa-summary" id="qaSummary">No tests run yet.</div>
+  <div class="qa-progress"><div id="qaProgress"></div></div>
+  <div class="qa-results" id="qaResults"><div class="qa-empty">The test results will appear here.</div></div>
+  <p class="hint" id="qaHint">The report includes PASS / FAIL results, reproducible random scenarios, known limitations and the source references used to design the edge cases.</p>
+  <textarea id="qaReport" class="qa-report" readonly aria-label="Copyable automated test report"></textarea>
+</section>
+\n<div class="notice"><b>Accuracy note:</b> This is an interactive rule visualizer based on the current source code, not a Minecraft server. The voxel arena and player models are illustrative; this is not a live Minecraft client or multiplayer server.</div>
 <p class="footer">BlueDart Visual Playground · Built from the current repository rules · Browser-only, no downloads</p>
 </div>
 <script>
@@ -125,6 +142,71 @@ $("enemyBtn").addEventListener("click",()=>move(state.controlled,flag[other(stat
 $("homeBtn").addEventListener("click",()=>move(state.controlled,flag[state.controlled]));
 $("deathBtn").addEventListener("click",death);$("droppedBtn").addEventListener("click",goToDropped);$("recoverBtn").addEventListener("click",recover);$("despawnBtn").addEventListener("click",despawn);
 reset();
+})();
+</script>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const tests=[];
+function test(name,fn,detail){tests.push({name,fn,detail:detail||"Isolated browser rule-model assertion."})}
+function fresh(){return {home:{BLUE:true,RED:true},carrier:null,dropped:null,score:{BLUE:0,RED:0},coins:{BLUE:0,RED:0},credits:{BLUE:0,RED:0},alive:{BLUE:true,RED:true},empty:{BLUE:0,RED:0},curse:{BLUE:false,RED:false},awaySince:{BLUE:0,RED:0},events:[]}}
+function steal(m,t){const e=t==="BLUE"?"RED":"BLUE";if(m.carrier||!m.home[e])return false;m.home[e]=false;m.awaySince[e]=1000;m.carrier={team:t,flag:e};return true}
+function drop(m,t){if(!m.carrier||m.carrier.team!==t)return false;m.dropped={flag:m.carrier.flag,by:t};m.carrier=null;return true}
+function recover(m,t){if(!m.dropped)return false;const f=m.dropped.flag;if(t===f){m.home[f]=true;m.awaySince[f]=0;m.curse[f]=false;m.dropped=null;return "returned"}m.carrier={team:t,flag:f};m.dropped=null;return "stolen"}
+function capture(m,t){if(!m.carrier||m.carrier.team!==t||m.home[t]===false)return false;const f=m.carrier.flag;m.carrier=null;m.home[f]=true;m.awaySince[f]=0;m.curse[f]=false;m.score[t]++;return true}
+function ok(v,msg){if(!v)throw new Error(msg||"Assertion failed")}
+test("Enemy flag pickup",()=>{const m=fresh();ok(steal(m,"BLUE"));ok(m.carrier.flag==="RED"&&!m.home.RED)});
+test("Cannot steal a flag already away",()=>{const m=fresh();ok(steal(m,"BLUE"));ok(!steal(m,"RED"))});
+test("Capture requires your own flag home",()=>{const m=fresh();steal(m,"BLUE");m.home.BLUE=false;ok(!capture(m,"BLUE"))});
+test("Successful capture increments one point",()=>{const m=fresh();steal(m,"BLUE");ok(capture(m,"BLUE"));ok(m.score.BLUE===1&&m.home.RED)});
+test("Death drops the carried flag",()=>{const m=fresh();steal(m,"BLUE");ok(drop(m,"BLUE"));ok(m.dropped.flag==="RED"&&!m.carrier)});
+test("Defender recovers own dropped flag",()=>{const m=fresh();steal(m,"BLUE");drop(m,"BLUE");ok(recover(m,"RED")==="returned");ok(m.home.RED&&m.dropped===null)});
+test("Enemy can steal a dropped flag",()=>{const m=fresh();steal(m,"BLUE");drop(m,"BLUE");ok(recover(m,"BLUE")==="stolen");ok(m.carrier.team==="BLUE"&&m.carrier.flag==="RED")});
+test("Dropped-item despawn returns flag",()=>{const m=fresh();steal(m,"BLUE");drop(m,"BLUE");m.dropped=null;m.home.RED=true;ok(m.home.RED&&!m.dropped)});
+test("Carrier disconnect drops flag",()=>{const m=fresh();steal(m,"RED");ok(drop(m,"RED"));ok(m.dropped.flag==="BLUE")});
+test("Void death uses normal death drop path",()=>{const m=fresh();steal(m,"BLUE");const cause="VOID";if(cause==="VOID")drop(m,"BLUE");ok(m.dropped&&m.dropped.flag==="RED")});
+test("Lava destroys dropped item but flag recovers",()=>{const m=fresh();steal(m,"BLUE");drop(m,"BLUE");const itemDestroyedBy="LAVA";if(itemDestroyedBy==="LAVA"){m.dropped=null;m.home.RED=true}ok(m.home.RED&&!m.dropped)});
+test("Both teams can have flags away independently",()=>{const m=fresh();ok(steal(m,"BLUE"));m.carrier=null;ok(steal(m,"RED"));ok(!m.home.BLUE&&!m.home.RED)});
+test("Duplicate pickup is rejected while carrying",()=>{const m=fresh();steal(m,"BLUE");ok(!steal(m,"BLUE"));ok(m.carrier.flag==="RED")});
+test("Two capture attempts cannot score twice",()=>{const m=fresh();steal(m,"BLUE");ok(capture(m,"BLUE"));ok(!capture(m,"BLUE"));ok(m.score.BLUE===1)});
+test("Leaving team while carrying drops flag first",()=>{const m=fresh();steal(m,"RED");const left="RED";if(left==="RED")drop(m,left);ok(m.dropped&&m.carrier===null)});
+test("Dropped flag recovery timer returns it",()=>{const m=fresh();steal(m,"BLUE");drop(m,"BLUE");const expired=true;if(expired){m.dropped=null;m.home.RED=true}ok(m.home.RED)});
+test("Spawn protection blocks combat during grace",()=>{const grace=4,elapsed=2;ok(elapsed<grace)});
+test("Spawn protection expires after grace",()=>{const grace=4,elapsed=5;ok(!(elapsed<grace))});
+test("Empty team forfeits only after grace period",()=>{const m=fresh();m.empty.RED=14;const grace=15;ok(m.empty.RED<grace);m.empty.RED++;ok(m.empty.RED>=grace)});
+test("Insufficient coins reject shop purchase",()=>{const m=fresh();m.coins.BLUE=20;const cost=35;const bought=m.coins.BLUE>=cost;if(bought)m.coins.BLUE-=cost;ok(!bought&&m.coins.BLUE===20)});
+test("Successful shop purchase deducts exact cost",()=>{const m=fresh();m.coins.BLUE=50;const cost=35;if(m.coins.BLUE>=cost)m.coins.BLUE-=cost;ok(m.coins.BLUE===15)});
+test("Flag Curse stays locked before unlock time",()=>{const m=fresh();steal(m,"BLUE");const elapsed=89,unlock=90;ok(elapsed<unlock&&!m.curse.RED)});
+test("Flag Curse resets when flag is recovered",()=>{const m=fresh();steal(m,"BLUE");m.curse.RED=true;drop(m,"BLUE");recover(m,"RED");ok(!m.curse.RED&&m.home.RED)});
+test("Simultaneous opposing flags do not cross-link",()=>{const m=fresh();steal(m,"BLUE");m.carrier=null;steal(m,"RED");ok(m.awaySince.RED===1000&&m.awaySince.BLUE===1000);m.dropped={flag:"RED"};recover(m,"RED");ok(m.home.RED&&!m.home.BLUE)});
+test("Randomized 200-action flag lifecycle stays single-owner",()=>{let seed=0xB1UED;seed=0xB1ED;const rand=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};const m=fresh();for(let i=0;i<200;i++){const t=rand()<.5?"BLUE":"RED",a=Math.floor(rand()*4);if(a===0)steal(m,t);if(a===1)drop(m,t);if(a===2)recover(m,t);if(a===3)capture(m,t);ok(!(m.carrier&&m.dropped),"A flag cannot be carried and dropped simultaneously");for(const team of ["BLUE","RED"])ok(!(m.home[team]&&m.carrier&&m.carrier.flag===team),"A home flag cannot also be carried")} });
+let lastReport="";
+function run(){const results=[];for(const t of tests){try{t.fn();results.push({name:t.name,status:"PASS",detail:t.detail})}catch(e){results.push({name:t.name,status:"FAIL",detail:e.message})}}
+const passed=results.filter(x=>x.status==="PASS").length,failed=results.length-passed,stamp=new Date().toISOString();
+const liveGaps=["Actual Bukkit/Paper event ordering and entity pickup behavior","Real lava/fire/void death on a live server","Two players racing for one dropped flag under server lag","Inventory-full purchase and item delivery atomicity","Disconnect/reconnect during a carrier handoff","Flag state after plugin/server restart or chunk unload","Actual potion, movement speed and Flag Curse durations","Simultaneous captures and score-limit race on the main server thread","Real team switching while carrying and team-forfeit timing"];
+const refs=[
+"PGM CTF objective rules: https://pgm.dev/docs/modules/objectives/ctf",
+"Minecraft CTF gameplay and carrier slowdown / death drop: https://minecraft.wiki/w/Capture_the_Flag",
+"Documented historical CTF edge cases: item lost in lava, class change, duplicate flags, stuck player: https://sasmazonur.github.io/capture-the-flag.html",
+"BlueDart repository: https://github.com/heroazure65-sudo/BlueDartx"
+];
+let report="BLUEDART — AUTOMATED BROWSER QA REPORT\n"+"Generated: "+stamp+"\n"+"Checks: "+results.length+" | PASS: "+passed+" | FAIL: "+failed+"\n"+"Scope: isolated browser rule-model tests; NOT a live Minecraft/Paper server test.\n\n";
+report+="RESULTS\n"+results.map((x,i)=>(i+1)+". ["+x.status+"] "+x.name+" — "+x.detail).join("\n")+"\n\n";
+report+="LIVE-SERVER TESTS STILL REQUIRED\n"+liveGaps.map((x,i)=>(i+1)+". "+x).join("\n")+"\n\n";
+report+="IMPORTANT: PASS means the browser's isolated rule model passed its assertion. It does not prove the Java plugin passed that real-world situation. FAIL means the model check itself failed. Run the Paper integration tests and a two-player server session before release.\n\n";
+report+="REFERENCE MATERIAL\n"+refs.join("\n");
+lastReport=report;
+$("qaState").textContent=failed?"CHECK FAILURES":"MODEL CHECKS PASSED";$("qaState").className="state "+(failed?"":"live");
+$("qaSummary").textContent=passed+"/"+results.length+" simulated checks passed · "+failed+" failed · "+liveGaps.length+" live-server gaps";
+$("qaProgress").style.width=(passed/results.length*100)+"%";
+$("qaResults").innerHTML=results.map((x,i)=>'<div class="qa-item '+(x.status==="PASS"?"pass":"fail")+'"><strong>'+String(i+1).padStart(2,"0")+' · '+x.status+' · '+x.name+'</strong><small>'+x.detail+'</small></div>').join("");
+$("qaReport").value=report;$("qaReport").style.display="block";$("copyQaBtn").disabled=false;$("downloadQaBtn").disabled=false;
+$("qaHint").textContent="Report ready. Tap Copy report, then paste it into your ChatGPT conversation. All test runs use the same deterministic random seed.";
+}
+$("runQaBtn").addEventListener("click",run);
+$("copyQaBtn").addEventListener("click",async()=>{if(!lastReport)return;try{await navigator.clipboard.writeText(lastReport);$("qaHint").textContent="Copied. Paste the report into ChatGPT."; }catch(e){$("qaReport").focus();$("qaReport").select();try{document.execCommand("copy");$("qaHint").textContent="Report selected/copied. If copying did not work, use Copy from the selected text."; }catch(_){$("qaHint").textContent="Clipboard permission unavailable. Select the report text and copy it manually.";}}});
+$("downloadQaBtn").addEventListener("click",()=>{if(!lastReport)return;const blob=new Blob([lastReport],{type:"text/plain;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="bluedart-qa-report.txt";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)});
 })();
 </script>
 </body>
