@@ -67,9 +67,10 @@ Players join with `/bd join auto` for automatic team balancing, or choose a side
 - First to the configurable capture limit wins; a timer can end the match in a win or draw
 - Banner markers at each home flag, proximity-based pickup and capture
 - Carrier glow and reduced movement speed while carrying a flag
-- A carried flag drops when its carrier dies, disconnects or leaves
+- A carried flag drops when its carrier dies, disconnects or leaves; void deaths safely return the flag home instead of spawning it below the world
+- Dropped flag entities are protected against environmental damage and vanilla item aging; BlueDart's own recovery timer controls their lifetime
 - Defenders can recover their dropped flag; attackers can steal it
-- Dropped flags return if the item is destroyed or the configured recovery timer expires
+- Dropped flags return if removed or when the configured recovery timer expires
 - Respawn at the saved team spawn with temporary protection and a protected spawn radius
 - Empty-team forfeit after a configurable grace period
 - Persistent personal coins and rewards for kills, assists, captures and flag returns
@@ -78,6 +79,7 @@ Players join with `/bd join auto` for automatic team balancing, or choose a side
 - Swift (Speed), Fortify (Resistance) and Power (Strength) team buffs, each with two levels
 - Flag Curse: after your flag has been away for the configured period, your team can spend credits to slow and weaken its carrier
 - Match MVP summary and individual match statistics
+- No separate kit/class selection system is implemented yet; shop purchases are independent items/effects, so kit-change edge cases are not applicable until a kit system exists
 
 ## Configuration
 
