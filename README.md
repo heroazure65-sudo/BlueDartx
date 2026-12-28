@@ -2,6 +2,8 @@
 
 **Capture the flag. Control the field. Bring your team home.**
 
+**[Open the interactive browser visual playground](https://bluedart-visual-playground.vercel.app/)** — explore the arena, flags, scoring, carrier glow, death drops and recovery without installing Minecraft. It is a rule visualizer, not a live Minecraft server.
+
 BlueDart is a team-based Capture the Flag plugin for Minecraft **1.21.x**, built against the Bukkit/Spigot API for compatibility with **Spigot, Paper and Purpur**.
 
 ## Requirements
