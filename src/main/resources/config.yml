@@ -13,6 +13,7 @@ match:
   spawn-protection-seconds: 4
   spawn-protection-radius: 10.0 # Safe zone around each team's spawn
   empty-team-forfeit-seconds: 15
+  flag-curse-unlock-seconds: 90
 
 economy:
   kill-reward: 10
@@ -36,6 +37,7 @@ economy:
     swift-cost: 70
     fortify-cost: 80
     power-cost: 90
+    curse-cost: 85
 
 messages:
   prefix: "&8[&9Blue&cDart&8] "
