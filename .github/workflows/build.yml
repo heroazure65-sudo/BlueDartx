@@ -1,11 +1,12 @@
-name: BlueDart build
+name: BlueDart build and server tests
 on:
   push:
   pull_request:
   workflow_dispatch:
 jobs:
-  build:
+  build-and-paper-smoke-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Set up Java 21
@@ -14,10 +15,17 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: Build with Maven
+      - name: Set up test utilities
+        run: sudo apt-get update && sudo apt-get install -y jq
+      - name: Build plugin
         run: mvn --batch-mode clean package
+      - name: Start temporary Paper server and smoke-test BlueDart
+        env:
+          MC_VERSION: '1.21.11'
+        run: bash scripts/smoke-test-paper.sh
       - name: Upload plugin JAR
         uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: BlueDart-plugin
           path: target/*.jar
