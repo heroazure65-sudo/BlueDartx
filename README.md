@@ -61,14 +61,19 @@ Players choose a side with `/bd join red` or `/bd join blue`. Start with `/bd st
 - A carried flag drops as a banner item when its carrier dies or disconnects
 - The defending team can recover its dropped flag; the attacking team can pick it up again
 - Dropped flags return home if left until despawn
+- Players respawn at their saved team spawn while a match is running
 - Configurable score limit and match winner
 
 ## Roadmap
 
-- Arena bounds, lobby and respawn flow
+- Arena bounds and lobby
 - Team balancing and minimum-player checks
 - Spectator mode and player kits
 - Team roles, match events and arena setup GUI
 - Multi-arena support and in-game setup GUI
+
+## Automated checks
+
+GitHub Actions builds with Java 21, starts a temporary Paper 1.21.11 server, verifies that BlueDart loads, and smoke-tests the main console commands. This is a startup/command check, not a full multiplayer gameplay simulation.
 
 BlueDart is an early development build. Compatibility is targeted through the Spigot API; each server implementation and 1.21.x minor release still needs real-server testing.
