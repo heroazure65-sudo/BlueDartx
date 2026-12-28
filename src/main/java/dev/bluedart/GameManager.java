@@ -16,6 +16,7 @@ import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -831,7 +832,27 @@ public final class GameManager {
         }
         spawnProtectedUntil.remove(player.getUniqueId());
         damageContributors.remove(player.getUniqueId());
-        dropCarriedFlag(player);
+
+        Team carriedFlagTeam = carriedFlagBy(player.getUniqueId());
+        EntityDamageEvent lastDamage = player.getLastDamageCause();
+        if (carriedFlagTeam != null && lastDamage != null
+                && lastDamage.getCause() == EntityDamageEvent.DamageCause.VOID) {
+            // Never spawn the objective below the world's playable area.
+            returnFlagHome(carriedFlagTeam);
+            Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                    + carriedFlagTeam.color() + carriedFlagTeam.displayName()
+                    + " &fflag returned safely after its carrier fell into the void."));
+        } else {
+            dropCarriedFlag(player);
+        }
+    }
+
+    public void protectDroppedFlag(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Item item)) return;
+        Team flagTeam = readFlagTeam(item);
+        if (flagTeam != null && isTrackedDroppedFlag(flagTeam, item)) {
+            event.setCancelled(true);
+        }
     }
 
     public void handleQuit(Player player) {
@@ -937,6 +958,10 @@ public final class GameManager {
         }
 
         Item dropped = dropLocation.getWorld().dropItemNaturally(dropLocation, banner);
+        // A dropped objective must survive fire, lava, explosions and vanilla item aging.
+        // Its lifetime is controlled by BlueDart's own recovery timer instead.
+        dropped.setInvulnerable(true);
+        dropped.setUnlimitedLifetime(true);
         dropped.setPickupDelay(10);
         dropped.setCustomName(BlueDartPlugin.color(flagTeam.color() + "Dropped " + flagTeam.displayName() + " Flag"));
         dropped.setCustomNameVisible(true);
