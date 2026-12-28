@@ -1,7 +1,13 @@
-# BlueDart first-run configuration
+# BlueDart match settings
 match:
   score-to-win: 3
+  time-limit-seconds: 300 # Set to 0 for an unlimited match
+  minimum-players-per-team: 1
+  players-per-team: 8 # Set to 0 for unlimited team size
+  balance-teams: true
+  sidebar-enabled: true
   flag-pickup-radius: 1.6
   capture-radius: 2.5
+
 messages:
   prefix: "&8[&9Blue&cDart&8] "
