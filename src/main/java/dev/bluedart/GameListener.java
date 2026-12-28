@@ -1,6 +1,5 @@
 package dev.bluedart;
 
-import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPickupItemEvent;
@@ -19,9 +18,11 @@ public final class GameListener implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void onMove(PlayerMoveEvent event) {
         if (event.getTo() == null) return;
-        if (event.getFrom().getBlockX() == event.getTo().getBlockX()
-                && event.getFrom().getBlockY() == event.getTo().getBlockY()
-                && event.getFrom().getBlockZ() == event.getTo().getBlockZ()) return;
+        // Proximity checks must run for movement within a block too; a player can
+        // cross a flag/capture radius without crossing a block boundary.
+        if (event.getFrom().getX() == event.getTo().getX()
+                && event.getFrom().getY() == event.getTo().getY()
+                && event.getFrom().getZ() == event.getTo().getZ()) return;
         plugin.games().handleMove(event.getPlayer(), event.getTo());
     }
 
@@ -37,9 +38,7 @@ public final class GameListener implements Listener {
 
     @EventHandler
     public void onItemPickup(EntityPickupItemEvent event) {
-        if (event.getEntity() instanceof Player player) {
-            plugin.games().handleFlagPickup(player, event.getItem(), event);
-        }
+        plugin.games().handleFlagPickup(event.getEntity(), event.getItem(), event);
     }
 
     @EventHandler
