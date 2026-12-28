@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101722">
+<title>BlueDart — CTF Visual Playground</title>
+<style>
+:root{color-scheme:dark;--bg:#0b111a;--panel:#141e2b;--panel2:#1a2736;--line:#2a3a4d;--text:#edf3fa;--muted:#9bacc0;--red:#f0525e;--blue:#4d9dff;--green:#59d69a;--gold:#ffd166}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#20334a 0,#0b111a 58%);color:var(--text);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+.wrap{max-width:1120px;margin:auto;padding:22px 16px 40px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:18px}.brand{font-size:25px;font-weight:900;letter-spacing:-1px}.brand span:first-child{color:var(--blue)}.brand span:last-child{color:var(--red)}.eyebrow{color:var(--muted);font-size:11px;letter-spacing:1.6px;text-transform:uppercase}.pill{border:1px solid var(--line);background:#101a26;border-radius:999px;padding:7px 11px;color:var(--muted);font-size:12px}
+h1{font-size:clamp(23px,4vw,34px);letter-spacing:-1px;margin:0 0 5px}.sub{color:var(--muted);margin:0 0 18px}.layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(280px,.9fr);gap:14px}.panel{background:linear-gradient(145deg,#172332,#111a26);border:1px solid var(--line);border-radius:17px;overflow:hidden;box-shadow:0 16px 45px #0003}.panelhead{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}.panelhead strong{font-size:14px}.state{font-size:11px;border-radius:20px;padding:4px 9px;background:#273547;color:var(--muted)}.state.live{background:#153d31;color:#8af0bd}
+.arena{position:relative;padding:12px;background:#0c151e}.arena svg{width:100%;height:auto;display:block;border-radius:11px;background:#233d35}.arena-note{display:flex;justify-content:space-between;gap:10px;padding:10px 4px 2px;color:var(--muted);font-size:11px}.legend{display:flex;gap:13px;flex-wrap:wrap}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}.controls{padding:15px 16px}.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.btn{appearance:none;border:1px solid #34475d;background:#223246;color:var(--text);padding:10px 12px;border-radius:10px;font-weight:650;font-size:13px;cursor:pointer;min-height:40px}.btn:hover:not(:disabled){filter:brightness(1.15);transform:translateY(-1px)}.btn:disabled{opacity:.35;cursor:not-allowed}.btn.primary{background:#174b80;border-color:#2879bd}.btn.red{background:#612c37;border-color:#91404b}.btn.green{background:#174b3b;border-color:#28785c}.btn.ghost{background:#172331}.btn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.hint{font-size:12px;color:var(--muted);margin:6px 0 0}.side{display:flex;flex-direction:column;gap:14px}.score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:17px 18px;gap:10px}.team{text-align:center}.team b{display:block;font-size:11px;letter-spacing:1px}.team strong{font-size:34px;line-height:1.2}.redtxt{color:var(--red)}.bluetxt{color:var(--blue)}.dash{font-size:20px;color:#718399}.meta{padding:0 16px 14px;color:var(--muted);font-size:12px;text-align:center}.log{padding:12px 15px;max-height:250px;overflow:auto}.logline{padding:7px 0;border-bottom:1px solid #ffffff0b;font-size:12px;color:#c5d1de}.logline:last-child{border:0}.time{color:#74869b;font-variant-numeric:tabular-nums;margin-right:7px}.rules{padding:14px 16px;color:var(--muted);font-size:12px}.rules b{color:#e5edf6}.rules ul{padding-left:17px;margin:7px 0 0}.rules li{margin:5px 0}.footer{color:#718398;font-size:11px;margin:16px 2px 0}.notice{margin-top:13px;border:1px solid #806a34;background:#332a18;color:#f2dca5;padding:10px 12px;border-radius:10px;font-size:12px}
+@media(max-width:780px){.layout{grid-template-columns:1fr}.top{align-items:flex-start}.pill{max-width:145px;text-align:center}.wrap{padding:15px 11px 30px}.arena{padding:7px}.controls{padding:12px}.btn{flex:1 1 calc(50% - 8px)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top"><div><div class="brand"><span>Blue</span><span>Dart</span></div><div class="eyebrow">Capture the flag · Visual playground</div></div><div class="pill">Browser simulation · No Minecraft needed</div></header>
+<h1>See the match. Try the mechanics.</h1>
+<p class="sub">A hands-on preview of the current BlueDart plugin rules, not a screenshot or a pretend server.</p>
+<div class="layout">
+<main class="panel">
+<div class="panelhead"><strong>ARENA VIEW</strong><span id="matchState" class="state">MATCH STOPPED</span></div>
+<div class="arena">
+<svg id="field" viewBox="0 0 760 410" role="img" aria-label="Top-down BlueDart capture the flag arena">
+<defs>
+<pattern id="grass" width="42" height="42" patternUnits="userSpaceOnUse"><rect width="42" height="42" fill="#315846"/><path d="M4 8h5v3H4zM26 28h6v3h-6zM13 35h3v2h-3z" fill="#47785a" opacity=".8"/></pattern>
+<pattern id="path" width="24" height="24" patternUnits="userSpaceOnUse"><rect width="24" height="24" fill="#9b896b"/><path d="M0 4h24M0 17h24" stroke="#b6a17b" opacity=".35"/></pattern>
+<filter id="shadow"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<rect width="760" height="410" fill="url(#grass)"/>
+<path d="M0 205H760" stroke="#d9d1b5" stroke-width="2" stroke-dasharray="8 10" opacity=".22"/>
+<path d="M42 74H718V336H42Z" fill="none" stroke="#d3c7a2" stroke-width="5" opacity=".7"/>
+<path d="M60 100H700V310H60Z" fill="none" stroke="#d3c7a2" stroke-width="2" opacity=".35"/>
+<rect x="28" y="118" width="116" height="174" rx="8" fill="#234c73" stroke="#70b8ff" stroke-width="3"/>
+<rect x="616" y="118" width="116" height="174" rx="8" fill="#6a3038" stroke="#ff8991" stroke-width="3"/>
+<path d="M144 205H616" stroke="#c9b88d" stroke-width="3" stroke-dasharray="7 10" opacity=".45"/>
+<g opacity=".22" fill="#e4e9d5"><circle cx="250" cy="115" r="20"/><circle cx="340" cy="300" r="15"/><circle cx="470" cy="110" r="16"/><circle cx="520" cy="280" r="21"/></g>
+<text x="86" y="145" fill="#c7e5ff" font-size="13" text-anchor="middle" font-weight="800">BLUE BASE</text>
+<text x="674" y="145" fill="#ffd1d4" font-size="13" text-anchor="middle" font-weight="800">RED BASE</text>
+<g id="blueFlag"><path d="M84 191v55" stroke="#d6dce4" stroke-width="5"/><path d="M88 192h43l-9 15 9 15H88z" fill="#4d9dff" stroke="#c4e4ff" stroke-width="2"/><text x="106" y="239" fill="#fff" font-size="10" text-anchor="middle">BLUE</text></g>
+<g id="redFlag"><path d="M674 191v55" stroke="#d6dce4" stroke-width="5"/><path d="M678 192h43l-9 15 9 15h-43z" fill="#f0525e" stroke="#ffd0d4" stroke-width="2"/><text x="696" y="239" fill="#fff" font-size="10" text-anchor="middle">RED</text></g>
+<g id="dropFlag" display="none"><circle r="17" fill="#fff" opacity=".16"/><path d="M-2 -10v24" stroke="#eee" stroke-width="3"/><path d="M1 -9h24l-6 8 6 8H1z" fill="#4d9dff" stroke="#fff" stroke-width="1.5"/></g>
+<g id="bluePlayer" transform="translate(86 280)"><ellipse cy="17" rx="18" ry="5" fill="#000" opacity=".3" filter="url(#shadow)"/><circle cy="-7" r="13" fill="#e4b58b" stroke="#533c2d" stroke-width="2"/><path d="M-12 -11q12 -17 24 0" fill="#294b77"/><rect x="-12" y="6" width="24" height="23" rx="5" fill="#347fd0" stroke="#b9ddff" stroke-width="2"/><path d="M-8 27v12m16 -12v12" stroke="#25364b" stroke-width="6" stroke-linecap="round"/><circle cx="0" cy="-7" r="17" fill="none" stroke="#70b8ff" stroke-width="2" stroke-dasharray="3 3" opacity=".8"/></g>
+<g id="redPlayer" transform="translate(674 280)"><ellipse cy="17" rx="18" ry="5" fill="#000" opacity=".3" filter="url(#shadow)"/><circle cy="-7" r="13" fill="#e4b58b" stroke="#533c2d" stroke-width="2"/><path d="M-12 -11q12 -17 24 0" fill="#73323a"/><rect x="-12" y="6" width="24" height="23" rx="5" fill="#c94753" stroke="#ffd0d4" stroke-width="2"/><path d="M-8 27v12m16 -12v12" stroke="#49313a" stroke-width="6" stroke-linecap="round"/><circle cx="0" cy="-7" r="17" fill="none" stroke="#ff8d96" stroke-width="2" stroke-dasharray="3 3" opacity=".8"/></g>
+<text x="380" y="31" fill="#e1e8d5" font-size="12" text-anchor="middle" letter-spacing="3">THE MIDFIELD</text>
+</svg>
+<div class="arena-note"><div class="legend"><span><i class="dot" style="background:var(--blue)"></i>Blue team</span><span><i class="dot" style="background:var(--red)"></i>Red team</span><span><i class="dot" style="background:var(--gold)"></i>Dropped flag</span></div><span>Top-down concept arena</span></div>
+</div>
+<div class="controls">
+<div class="row"><button class="btn primary" id="startBtn">Start match</button><button class="btn ghost" id="resetBtn">Reset preview</button><button class="btn red" id="stopBtn" disabled>Stop match</button></div>
+<div class="row"><button class="btn" id="blueBtn" disabled>Control Blue player</button><button class="btn" id="redBtn" disabled>Control Red player</button></div>
+<div class="row"><button class="btn green" id="enemyBtn" disabled>Run to enemy flag</button><button class="btn" id="homeBtn" disabled>Return to own base</button></div>
+<div class="row"><button class="btn" id="deathBtn" disabled>Simulate death</button><button class="btn" id="recoverBtn" disabled>Recover / steal dropped flag</button></div>
+<p class="hint" id="controlHint">Start a match to enable the players and controls. Both teams are pre-joined in this demonstration.</p>
+</div>
+</main>
+<aside class="side">
+<section class="panel"><div class="panelhead"><strong>LIVE SCORE</strong><span class="state" id="scoreTarget">FIRST TO 3</span></div><div class="score"><div class="team"><b class="redtxt">RED</b><strong id="redScore" class="redtxt">0</strong></div><div class="dash">:</div><div class="team"><b class="bluetxt">BLUE</b><strong id="blueScore" class="bluetxt">0</strong></div></div><div class="meta" id="flagStatus">Both flags are at home</div></section>
+<section class="panel"><div class="panelhead"><strong>MATCH EVENTS</strong><span class="state">LIVE FEED</span></div><div class="log" id="eventLog" aria-live="polite"><div class="logline"><span class="time">00:00</span>Preview ready. Start a match to begin.</div></div></section>
+<section class="panel"><div class="panelhead"><strong>PLUGIN RULES SHOWN</strong></div><div class="rules"><b>Mirrors the current BlueDart Java logic:</b><ul><li>Flag pickup radius: 1.6 blocks.</li><li>Capture radius: 2.5 blocks.</li><li>You can only capture while your own flag is home.</li><li>Carrier glows; death or leaving drops the carried flag.</li><li>Defenders can recover their dropped flag; attackers can steal it.</li><li>An unattended dropped flag returns home on item despawn.</li><li>First team to 3 captures wins; players respawn at team spawn.</li></ul></div></section>
+</aside>
+</div>
+<div class="notice"><b>Accuracy note:</b> This is an interactive rule visualizer based on the current source code, not a Minecraft server. The arena art, player movement and event feed are illustrative; no real multiplayer, physics, mobs or Minecraft client are running here.</div>
+<p class="footer">BlueDart Visual Playground · Built from the current repository rules · Browser-only, no downloads</p>
+</div>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const state={running:false,score:{BLUE:0,RED:0},home:{BLUE:true,RED:true},carrier:null,dropped:null,controlled:"BLUE",pos:{BLUE:{x:86,y:280},RED:{x:674,y:280}},target:3,seconds:0,locked:false};
+const spawn={BLUE:{x:86,y:280},RED:{x:674,y:280}},flag={BLUE:{x:106,y:215},RED:{x:696,y:215}};
+let tick=null;
+function log(msg){const el=$("eventLog");const t=String(Math.floor(state.seconds/60)).padStart(2,"0")+":"+String(state.seconds%60).padStart(2,"0");const line=document.createElement("div");line.className="logline";line.innerHTML='<span class="time">'+t+'</span>'+msg;el.prepend(line);while(el.children.length>24)el.lastChild.remove()}
+function teamName(t){return t==="BLUE"?"Blue":"Red"}
+function other(t){return t==="BLUE"?"RED":"BLUE"}
+function setPos(t,p){state.pos[t]={x:p.x,y:p.y};$(t.toLowerCase()+"Player").setAttribute("transform","translate("+p.x+" "+p.y+")")}
+function render(){
+$("matchState").textContent=state.running?"MATCH LIVE":"MATCH STOPPED";$("matchState").className="state"+(state.running?" live":"");
+$("redScore").textContent=state.score.RED;$("blueScore").textContent=state.score.BLUE;
+$("scoreTarget").textContent="FIRST TO "+state.target;
+$("blueFlag").style.opacity=state.home.BLUE?"1":".12";$("redFlag").style.opacity=state.home.RED?"1":".12";
+const d=$("dropFlag");if(state.dropped){d.setAttribute("transform","translate("+state.dropped.x+" "+state.dropped.y+")");d.style.display="";d.querySelector("path:last-child").setAttribute("fill",state.dropped.team==="BLUE"?"#4d9dff":"#f0525e")}else d.style.display="none";
+$("flagStatus").textContent=(state.home.BLUE?"Blue flag home":"Blue flag away")+" · "+(state.home.RED?"Red flag home":"Red flag away")+(state.carrier?" · "+teamName(state.carrier.team)+" player carrying "+teamName(state.carrier.flag)+" flag":"");
+$("startBtn").disabled=state.running;$("stopBtn").disabled=!state.running;
+["blueBtn","redBtn","enemyBtn","homeBtn","deathBtn","recoverBtn"].forEach(id=>$(id).disabled=!state.running||state.locked);
+$("blueBtn").className="btn"+(state.controlled==="BLUE"?" primary":"");$("redBtn").className="btn"+(state.controlled==="RED"?" red":"");
+$("controlHint").textContent=state.running?(teamName(state.controlled)+" player selected. Use the action buttons to move and trigger the real plugin rules."):"Start a match to enable the players and controls. Both teams are pre-joined in this demonstration.";
+}
+function homeTeam(t){state.home[t]=true;if(state.carrier&&state.carrier.flag===t)state.carrier=null;if(state.dropped&&state.dropped.team===t)state.dropped=null;log(teamName(t)+" flag returned to its base.")}
+function capture(t){const enemy=other(t);homeTeam(enemy);state.score[t]++;log('<b style="color:'+(t==="BLUE"?"#78b7ff":"#ff8991")+'">'+teamName(t)+" scored a capture!</b> Score "+state.score.RED+" - "+state.score.BLUE+".");if(state.score[t]>=state.target){log("<b>"+teamName(t)+" team wins the match!</b>");stop(false)}}
+function move(t,dest){if(!state.running||state.locked)return;state.locked=true;render();const start={...state.pos[t]},steps=36;let i=0;function frame(){i++;const k=i/steps;setPos(t,{x:start.x+(dest.x-start.x)*k,y:start.y+(dest.y-start.y)*k});if(i<steps){requestAnimationFrame(frame);return}state.locked=false;arrive(t);render()}requestAnimationFrame(frame)}
+function arrive(t){const p=state.pos[t],enemy=other(t),distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+if(!state.carrier&&state.home[enemy]&&distance(p,flag[enemy])<=1.6){state.home[enemy]=false;state.carrier={team:t,flag:enemy};log(teamName(t)+" player took the "+teamName(enemy)+" flag. Carrier glow activated.");}
+if(state.carrier&&state.carrier.team===t&&state.carrier.flag!==t&&state.home[t]&&distance(p,flag[t])<=2.5){capture(t)}
+}
+function select(t){state.controlled=t;log(teamName(t)+" player selected.");render()}
+function death(){const t=state.controlled;if(!state.carrier||state.carrier.team!==t){log(teamName(t)+" player died. No flag was being carried.");return}const carried=state.carrier.flag;state.dropped={team:carried,x:state.pos[t].x,y:state.pos[t].y};state.carrier=null;state.home[carried]=false;setPos(t,spawn[t]);log(teamName(t)+" player died: "+teamName(carried)+" flag dropped. Player respawned at "+teamName(t)+" spawn.");render()}
+function recover(){if(!state.dropped){log("There is no dropped flag to recover.");return}const t=state.controlled,ft=state.dropped.team;if(t===ft){state.home[ft]=true;state.dropped=null;log(teamName(t)+" defender recovered their team's dropped flag.")}else{state.carrier={team:t,flag:ft};state.dropped=null;log(teamName(t)+" attacker picked up the dropped "+teamName(ft)+" flag. Carrier glow activated.")}render()}
+function stop(announce){if(!state.running)return;state.running=false;state.carrier=null;state.dropped=null;state.home.BLUE=true;state.home.RED=true;render();if(announce!==false)log("Match stopped. Both flags returned home.");if(tick){clearInterval(tick);tick=null}}
+function reset(){if(tick){clearInterval(tick);tick=null}state.running=false;state.score={BLUE:0,RED:0};state.home={BLUE:true,RED:true};state.carrier=null;state.dropped=null;state.controlled="BLUE";state.seconds=0;state.locked=false;setPos("BLUE",spawn.BLUE);setPos("RED",spawn.RED);$("eventLog").innerHTML="";log("Preview reset. Both flags are home.");render()}
+$("startBtn").addEventListener("click",()=>{if(state.running)return;state.running=true;state.score={BLUE:0,RED:0};state.home={BLUE:true,RED:true};state.carrier=null;state.dropped=null;state.seconds=0;setPos("BLUE",spawn.BLUE);setPos("RED",spawn.RED);log("Match started! Both teams teleported to their saved spawns.");if(tick)clearInterval(tick);tick=setInterval(()=>{state.seconds++;render()},1000);render()});
+$("resetBtn").addEventListener("click",reset);$("stopBtn").addEventListener("click",()=>stop(true));
+$("blueBtn").addEventListener("click",()=>select("BLUE"));$("redBtn").addEventListener("click",()=>select("RED"));
+$("enemyBtn").addEventListener("click",()=>move(state.controlled,flag[other(state.controlled)]));
+$("homeBtn").addEventListener("click",()=>move(state.controlled,flag[state.controlled]));
+$("deathBtn").addEventListener("click",death);$("recoverBtn").addEventListener("click",recover);
+reset();
+})();
+</script>
+</body>
+</html>
