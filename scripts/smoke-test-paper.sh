@@ -108,7 +108,7 @@ printf 'bd help\n' >&3
 printf 'bd start\n' >&3
 sleep 3
 
-if ! grep -q "BlueDart.*Stopped.*Red 0.*Blue 0" server.log; then
+if ! grep -q "BlueDart.*WAITING.*Red 0.*Blue 0" server.log; then
   echo "The /bd status command did not produce the expected initial status." >&2
   cat server.log >&2
   exit 1
