@@ -187,7 +187,11 @@ public final class GameManager {
                 + plugin.getConfig().getInt("economy.shop.bow-cost", 55)));
         player.sendMessage(BlueDartPlugin.color("&e/bd buy armor &7- Full iron armor set: &6"
                 + plugin.getConfig().getInt("economy.shop.armor-cost", 100)));
-        player.sendMessage(BlueDartPlugin.color("&e/bd upgrade <swift|fortify|power|curse> &7- Team upgrades"));
+        player.sendMessage(BlueDartPlugin.color("&e/bd upgrade <swift|fortify|power> &7- Shared team buffs"));
+        player.sendMessage(BlueDartPlugin.color("&e/bd upgrade curse &7- Slow and weaken a flag carrier after "
+                + plugin.getConfig().getInt("match.flag-curse-unlock-seconds", 90) + "s"));
+        player.sendMessage(BlueDartPlugin.color("&7Team credits: &6"
+                + (teamOf(player) == null ? 0 : teamCredits(teamOf(player)))));
         player.sendMessage(BlueDartPlugin.color("&7Your balance: &6" + coins(player) + " coins"));
     }
 
@@ -298,7 +302,7 @@ public final class GameManager {
             case "curse" -> cost = plugin.getConfig().getInt("economy.team-upgrades.curse-cost", 85);
             default -> {
                 player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
-                        + "&cChoose swift, fortify or power."));
+                        + "&cChoose swift, fortify, power or curse."));
                 return false;
             }
         }
