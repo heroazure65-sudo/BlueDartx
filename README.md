@@ -52,20 +52,23 @@ Players choose a side with `/bd join red` or `/bd join blue`. Start with `/bd st
 | `/bd start` | `bluedart.admin` | Start a match |
 | `/bd stop` | `bluedart.admin` | Stop a match |
 
-## Current implementation
+## Implemented gameplay
 
 - Two teams with saved spawns and flag locations
+- Visible banner markers at each home flag
 - Proximity-based flag pickup and capture
-- Configurable capture score limit
-- Death and disconnect return a carried flag to base
-- GitHub Actions build on pushes and pull requests
+- Carrier glow so the flag runner can be tracked
+- A carried flag drops as a banner item when its carrier dies or disconnects
+- The defending team can recover its dropped flag; the attacking team can pick it up again
+- Dropped flags return home if left until despawn
+- Configurable score limit and match winner
 
 ## Roadmap
 
-- Physical flag items and dropped-flag recovery
 - Arena bounds, lobby and respawn flow
 - Team balancing and minimum-player checks
 - Spectator mode and player kits
 - Team roles, match events and arena setup GUI
+- Multi-arena support and in-game setup GUI
 
 BlueDart is an early development build. Compatibility is targeted through the Spigot API; each server implementation and 1.21.x minor release still needs real-server testing.
