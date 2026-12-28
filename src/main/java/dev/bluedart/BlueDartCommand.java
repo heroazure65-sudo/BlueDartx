@@ -52,33 +52,55 @@ public final class BlueDartCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage("This command can only be used in-game.");
                     return true;
                 }
-                if (args.length < 2) return usage(sender, "/bd join <red|blue>");
-                Team team = Team.fromArgument(args[1]);
-                if (team == null) return usage(sender, "/bd join <red|blue>");
-                if (!plugin.games().join(player, team)) {
-                    sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
-                            + "&cYou cannot change teams during a match."));
+                if (args.length < 2) return usage(sender, "/bd join <red|blue|auto>");
+                boolean joined;
+                if (args[1].equalsIgnoreCase("auto")) {
+                    joined = plugin.games().joinAuto(player);
+                } else {
+                    Team team = Team.fromArgument(args[1]);
+                    if (team == null) return usage(sender, "/bd join <red|blue|auto>");
+                    joined = plugin.games().join(player, team);
+                }
+                if (!joined) {
+                    String message = plugin.games().state() == GameManager.MatchState.RUNNING
+                            ? "The match is already running."
+                            : "Could not join. That team may be full or unbalanced.";
+                    sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix() + "&c" + message));
                 }
             }
             case "leave" -> {
                 if (!(sender instanceof Player player)) return true;
+                if (plugin.games().teamOf(player) == null) {
+                    sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix() + "&cYou are not on a team."));
+                    return true;
+                }
                 plugin.games().leave(player);
-                sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix() + "&eYou left the match."));
+                sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix() + "&eYou left your team."));
             }
             case "start" -> {
                 if (!plugin.games().start()) {
                     sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
-                            + "&cSet both team flags and spawns first, or the match is already running."));
+                            + "&c" + plugin.games().startProblem()));
                 }
             }
             case "stop" -> plugin.games().stop("stopped by administrator");
-            case "status" -> sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
-                    + (plugin.games().state() == GameManager.MatchState.RUNNING ? "&aRunning" : "&eStopped")
-                    + " &7| &cRed " + plugin.games().score(Team.RED)
-                    + " &7- &9Blue " + plugin.games().score(Team.BLUE)));
+            case "status" -> {
+                String status = plugin.games().state() == GameManager.MatchState.RUNNING
+                        ? "&aRUNNING &7(" + formatTime(plugin.games().elapsedSeconds()) + ")"
+                        : "&eWAITING";
+                sender.sendMessage(BlueDartPlugin.color(plugin.messagePrefix() + status
+                        + " &8| &cRed " + plugin.games().score(Team.RED)
+                        + " &7- &9Blue " + plugin.games().score(Team.BLUE)
+                        + " &8| &c" + plugin.games().players(Team.RED)
+                        + " &7vs &9" + plugin.games().players(Team.BLUE)));
+            }
             default -> help(sender);
         }
         return true;
+    }
+
+    private String formatTime(int seconds) {
+        return String.format("%02d:%02d", seconds / 60, seconds % 60);
     }
 
     private boolean usage(CommandSender sender, String usage) {
@@ -88,23 +110,30 @@ public final class BlueDartCommand implements CommandExecutor, TabCompleter {
 
     private void help(CommandSender sender) {
         sender.sendMessage(BlueDartPlugin.color("&8&m---------------- &9&lBlue&c&lDart &8&m----------------"));
-        sender.sendMessage(BlueDartPlugin.color("&e/bd join <red|blue> &7- Join a team"));
+        sender.sendMessage(BlueDartPlugin.color("&e/bd join <red|blue|auto> &7- Join a balanced team"));
         sender.sendMessage(BlueDartPlugin.color("&e/bd leave &7- Leave your team"));
-        sender.sendMessage(BlueDartPlugin.color("&e/bd status &7- View match status"));
+        sender.sendMessage(BlueDartPlugin.color("&e/bd status &7- View match score and timer"));
         if (sender.hasPermission("bluedart.admin")) {
             sender.sendMessage(BlueDartPlugin.color("&c/bd setspawn <red|blue> &7- Set team spawn"));
-            sender.sendMessage(BlueDartPlugin.color("&c/bd setflag <red|blue> &7- Set team flag location"));
-            sender.sendMessage(BlueDartPlugin.color("&c/bd start &7- Start match"));
-            sender.sendMessage(BlueDartPlugin.color("&c/bd stop &7- Stop match"));
+            sender.sendMessage(BlueDartPlugin.color("&c/bd setflag <red|blue> &7- Set team flag"));
+            sender.sendMessage(BlueDartPlugin.color("&c/bd start &7- Start the match"));
+            sender.sendMessage(BlueDartPlugin.color("&c/bd stop &7- Stop the match"));
         }
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length == 1) return List.of("help", "join", "leave", "status", "setspawn", "setflag", "start", "stop")
-                .stream().filter(value -> value.startsWith(args[0].toLowerCase())).toList();
-        if (args.length == 2 && List.of("join", "setspawn", "setflag").contains(args[0].toLowerCase())) {
-            return List.of("red", "blue").stream().filter(value -> value.startsWith(args[1].toLowerCase())).toList();
+        if (args.length == 1) {
+            return List.of("help", "join", "leave", "status", "setspawn", "setflag", "start", "stop")
+                    .stream().filter(value -> value.startsWith(args[0].toLowerCase())).toList();
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("join")) {
+            return List.of("red", "blue", "auto")
+                    .stream().filter(value -> value.startsWith(args[1].toLowerCase())).toList();
+        }
+        if (args.length == 2 && List.of("setspawn", "setflag").contains(args[0].toLowerCase())) {
+            return List.of("red", "blue")
+                    .stream().filter(value -> value.startsWith(args[1].toLowerCase())).toList();
         }
         return List.of();
     }
