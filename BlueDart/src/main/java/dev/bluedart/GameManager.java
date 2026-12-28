@@ -117,7 +117,7 @@ public final class GameManager {
                     + enemy.displayName() + " &fflag!"));
         }
 
-        UUID carriedFlagTeam = flagCarrier.entrySet().stream()
+        Team carriedFlagTeam = flagCarrier.entrySet().stream()
                 .filter(entry -> entry.getValue().equals(player.getUniqueId()))
                 .map(entry -> entry.getKey().name()).findFirst()
                 .map(Team::valueOf).orElse(null);
