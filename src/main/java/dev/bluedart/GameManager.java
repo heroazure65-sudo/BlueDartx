@@ -545,12 +545,19 @@ public final class GameManager {
         state = MatchState.RUNNING;
         elapsedSeconds = 0;
         scores.replaceAll((team, score) -> 0);
+        matchStats.clear();
+        damageContributors.clear();
+        emptyTeamSeconds.replaceAll((team, seconds) -> 0);
+        teamCredits.replaceAll((team, credits) -> 0);
+        teamUpgradeLevels.values().forEach(levels -> levels.replaceAll((name, level) -> 0));
         for (Team team : Team.values()) returnFlagHome(team);
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             Team team = teamOf(player);
             if (team == null) continue;
             teleportToSpawn(player, team);
+            int protectionSeconds = Math.max(0, plugin.getConfig().getInt("match.spawn-protection-seconds", 4));
+            spawnProtectedUntil.put(player.getUniqueId(), System.currentTimeMillis() + protectionSeconds * 1000L);
             player.sendTitle(BlueDartPlugin.color("&a&lMATCH STARTED"),
                     BlueDartPlugin.color("&fCapture the enemy flag!"), 5, 35, 10);
             player.playSound(player.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 1.2f);
@@ -578,6 +585,11 @@ public final class GameManager {
         for (UUID carrierId : previousGlowing.keySet().toArray(UUID[]::new)) {
             clearCarrierGlow(carrierId);
         }
+        for (UUID carrierId : previousWalkSpeeds.keySet().toArray(UUID[]::new)) {
+            clearCarrierSlowdown(carrierId);
+        }
+        spawnProtectedUntil.clear();
+        damageContributors.clear();
 
         refreshHud();
         Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix()
@@ -587,6 +599,10 @@ public final class GameManager {
     private void tickMatch() {
         if (state != MatchState.RUNNING) return;
         elapsedSeconds++;
+        maintainDroppedFlags();
+        checkTeamForfeit();
+        if (state != MatchState.RUNNING) return;
+        applyTeamUpgrades();
 
         int timeLimit = plugin.getConfig().getInt("match.time-limit-seconds", 300);
         if (timeLimit > 0 && elapsedSeconds >= timeLimit) {
@@ -601,6 +617,7 @@ public final class GameManager {
         int blue = score(Team.BLUE);
 
         if (red == blue) {
+            announceTopPlayers();
             Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix()
                     + "&eTime is up! The match ends in a draw. &cRed " + red + " &7- &9Blue " + blue));
             for (Player player : Bukkit.getOnlinePlayers()) {
@@ -618,6 +635,7 @@ public final class GameManager {
     }
 
     private void finishMatch(Team winner, String reason) {
+        announceTopPlayers();
         Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + winner.color()
                 + "&l" + winner.displayName() + " TEAM WINS! &7Final score: &c"
                 + score(Team.RED) + " &7- &9" + score(Team.BLUE)));
@@ -650,6 +668,9 @@ public final class GameManager {
 
         returnFlagHome(carriedFlagTeam);
         int newScore = scores.merge(playerTeam, 1, Integer::sum);
+        matchStats.computeIfAbsent(player.getUniqueId(), ignored -> new PlayerStats()).captures++;
+        rewardCoins(player, plugin.getConfig().getInt("economy.capture-reward", 30), "flag capture");
+        grantTeamCredits(playerTeam, plugin.getConfig().getInt("economy.team-capture-credits", 15));
         refreshHud();
 
         Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + playerTeam.color()
@@ -678,6 +699,7 @@ public final class GameManager {
         removeFlagDisplay(enemy);
         flagCarrier.put(enemy, player.getUniqueId());
         applyCarrierGlow(player);
+        applyCarrierSlowdown(player);
         refreshHud();
 
         player.sendTitle(BlueDartPlugin.color(enemy.color() + "&lFLAG TAKEN"),
@@ -691,6 +713,32 @@ public final class GameManager {
     }
 
     public void handleDeath(Player player) {
+        if (state == MatchState.RUNNING && teamOf(player) != null) {
+            PlayerStats victimStats = matchStats.computeIfAbsent(player.getUniqueId(), ignored -> new PlayerStats());
+            victimStats.deaths++;
+            Player killer = player.getKiller();
+            Team victimTeam = teamOf(player);
+            Team killerTeam = killer == null ? null : teamOf(killer);
+            long now = System.currentTimeMillis();
+            Map<UUID, Long> contributors = damageContributors.remove(player.getUniqueId());
+            if (killer != null && killerTeam != null && victimTeam != killerTeam) {
+                matchStats.computeIfAbsent(killer.getUniqueId(), ignored -> new PlayerStats()).kills++;
+                rewardCoins(killer, plugin.getConfig().getInt("economy.kill-reward", 10), "kill");
+                grantTeamCredits(killerTeam, plugin.getConfig().getInt("economy.team-kill-credits", 5));
+                if (contributors != null) {
+                    for (Map.Entry<UUID, Long> entry : contributors.entrySet()) {
+                        if (entry.getKey().equals(killer.getUniqueId()) || now - entry.getValue() > 10_000L) continue;
+                        Player assister = Bukkit.getPlayer(entry.getKey());
+                        if (assister == null || teamOf(assister) != killerTeam) continue;
+                        matchStats.computeIfAbsent(assister.getUniqueId(), ignored -> new PlayerStats()).assists++;
+                        rewardCoins(assister, plugin.getConfig().getInt("economy.assist-reward", 5), "assist");
+                        grantTeamCredits(killerTeam, plugin.getConfig().getInt("economy.team-assist-credits", 2));
+                    }
+                }
+            }
+        }
+        spawnProtectedUntil.remove(player.getUniqueId());
+        damageContributors.remove(player.getUniqueId());
         dropCarriedFlag(player);
     }
 
@@ -705,7 +753,12 @@ public final class GameManager {
         if (state != MatchState.RUNNING) return;
         Team team = teamOf(event.getPlayer());
         Location spawn = team == null ? null : spawns.get(team);
-        if (spawn != null) event.setRespawnLocation(spawn.clone());
+        if (spawn != null) {
+            event.setRespawnLocation(spawn.clone());
+            int protectionSeconds = Math.max(0, plugin.getConfig().getInt("match.spawn-protection-seconds", 4));
+            spawnProtectedUntil.put(event.getPlayer().getUniqueId(),
+                    System.currentTimeMillis() + protectionSeconds * 1000L);
+        }
     }
 
     public void handleFlagPickup(Entity collector, Item item,
@@ -726,6 +779,9 @@ public final class GameManager {
             flagHome.put(flagTeam, true);
             refreshFlagDisplay(flagTeam);
             refreshHud();
+            matchStats.computeIfAbsent(player.getUniqueId(), ignored -> new PlayerStats()).flagReturns++;
+            rewardCoins(player, plugin.getConfig().getInt("economy.flag-return-reward", 10), "flag return");
+            grantTeamCredits(playerTeam, plugin.getConfig().getInt("economy.team-return-credits", 5));
             player.sendTitle(BlueDartPlugin.color("&a&lFLAG RETURNED"),
                     BlueDartPlugin.color("&fYour flag is safe."), 5, 30, 10);
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.9f, 1.4f);
@@ -737,6 +793,7 @@ public final class GameManager {
         flagCarrier.put(flagTeam, player.getUniqueId());
         flagHome.put(flagTeam, false);
         applyCarrierGlow(player);
+        applyCarrierSlowdown(player);
         refreshHud();
         player.sendTitle(BlueDartPlugin.color(flagTeam.color() + "&lFLAG TAKEN"),
                 BlueDartPlugin.color("&fCarry it back to your base!"), 5, 35, 10);
@@ -764,6 +821,7 @@ public final class GameManager {
 
         flagCarrier.remove(flagTeam);
         clearCarrierGlow(player.getUniqueId());
+        clearCarrierSlowdown(player.getUniqueId());
 
         Location dropLocation = player.getLocation();
         if (dropLocation.getWorld() == null) {
@@ -785,6 +843,7 @@ public final class GameManager {
         dropped.setCustomName(BlueDartPlugin.color(flagTeam.color() + "Dropped " + flagTeam.displayName() + " Flag"));
         dropped.setCustomNameVisible(true);
         droppedFlags.put(flagTeam, dropped);
+        droppedAt.put(flagTeam, System.currentTimeMillis());
 
         refreshHud();
         Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + flagTeam.color()
@@ -820,9 +879,13 @@ public final class GameManager {
 
     private void returnFlagHome(Team flagTeam) {
         UUID carrierId = flagCarrier.remove(flagTeam);
-        if (carrierId != null) clearCarrierGlow(carrierId);
+        if (carrierId != null) {
+            clearCarrierGlow(carrierId);
+            clearCarrierSlowdown(carrierId);
+        }
 
         removeDroppedFlag(flagTeam);
+        droppedAt.remove(flagTeam);
         flagHome.put(flagTeam, true);
         refreshFlagDisplay(flagTeam);
     }
@@ -942,6 +1005,8 @@ public final class GameManager {
         lines.add("&7 ");
         lines.add("&fYour flag: " + flagStatus(own));
         lines.add("&fEnemy flag: " + flagStatus(enemy));
+        lines.add("&6Coins: &f" + coins(player));
+        lines.add("&eTeam credits: &f" + teamCredits(own));
         lines.add("&7  ");
         lines.add("&eTime: &f" + (state == MatchState.RUNNING
                 ? formatTime(elapsedSeconds) : "&aWAITING"));
@@ -1004,6 +1069,9 @@ public final class GameManager {
             clearCarrierGlow(playerId);
         }
         for (Player player : Bukkit.getOnlinePlayers()) restoreHud(player);
+        saveWallet();
+        spawnProtectedUntil.clear();
+        damageContributors.clear();
         flagCarrier.clear();
         originalScoreboards.clear();
         gameScoreboards.clear();
