@@ -178,6 +178,12 @@ public final class GameManager {
                 + plugin.getConfig().getInt("economy.shop.ender-pearl-cost", 45)));
         player.sendMessage(BlueDartPlugin.color("&e/bd buy arrows &7- 8 arrows: &6"
                 + plugin.getConfig().getInt("economy.shop.arrows-cost", 12)));
+        player.sendMessage(BlueDartPlugin.color("&e/bd buy sword &7- Iron sword: &6"
+                + plugin.getConfig().getInt("economy.shop.sword-cost", 55)));
+        player.sendMessage(BlueDartPlugin.color("&e/bd buy bow &7- Bow: &6"
+                + plugin.getConfig().getInt("economy.shop.bow-cost", 55)));
+        player.sendMessage(BlueDartPlugin.color("&e/bd buy armor &7- Full iron armor set: &6"
+                + plugin.getConfig().getInt("economy.shop.armor-cost", 100)));
         player.sendMessage(BlueDartPlugin.color("&e/bd upgrade <swift|fortify|power> &7- Team upgrades"));
         player.sendMessage(BlueDartPlugin.color("&7Your balance: &6" + coins(player) + " coins"));
     }
@@ -214,6 +220,27 @@ public final class GameManager {
                 cost = plugin.getConfig().getInt("economy.shop.arrows-cost", 12);
                 reward = new ItemStack(Material.ARROW, 8);
             }
+            case "sword" -> {
+                cost = plugin.getConfig().getInt("economy.shop.sword-cost", 55);
+                reward = new ItemStack(Material.IRON_SWORD);
+            }
+            case "bow" -> {
+                cost = plugin.getConfig().getInt("economy.shop.bow-cost", 55);
+                reward = new ItemStack(Material.BOW);
+            }
+            case "armor" -> {
+                cost = plugin.getConfig().getInt("economy.shop.armor-cost", 100);
+                int emptySlots = 0;
+                for (ItemStack stack : player.getInventory().getStorageContents()) {
+                    if (stack == null || stack.getType().isAir()) emptySlots++;
+                }
+                if (emptySlots < 4) {
+                    player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                            + "&cYou need at least four empty inventory slots for the armor set."));
+                    return false;
+                }
+                reward = null;
+            }
             default -> {
                 player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
                         + "&cUnknown item. Use /bd shop."));
@@ -227,7 +254,13 @@ public final class GameManager {
                     + "&cYou need " + (cost - balance) + " more coins."));
             return false;
         }
-        if (reward != null) {
+        if (item.equals("armor")) {
+            player.getInventory().addItem(
+                    new ItemStack(Material.IRON_HELMET),
+                    new ItemStack(Material.IRON_CHESTPLATE),
+                    new ItemStack(Material.IRON_LEGGINGS),
+                    new ItemStack(Material.IRON_BOOTS));
+        } else if (reward != null) {
             Map<Integer, ItemStack> leftovers = player.getInventory().addItem(reward);
             if (!leftovers.isEmpty()) {
                 player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
