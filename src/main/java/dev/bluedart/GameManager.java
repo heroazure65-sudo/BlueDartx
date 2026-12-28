@@ -59,6 +59,8 @@ public final class GameManager {
     private final Map<UUID, Float> previousWalkSpeeds = new HashMap<>();
     private final Map<UUID, Long> spawnProtectedUntil = new HashMap<>();
     private final Map<Team, Long> droppedAt = new EnumMap<>(Team.class);
+    private final Map<Team, Long> flagAwaySince = new EnumMap<>(Team.class);
+    private final Map<Team, Boolean> flagCurseActive = new EnumMap<>(Team.class);
     private final Map<Team, Integer> emptyTeamSeconds = new EnumMap<>(Team.class);
     private final Map<Team, Integer> teamCredits = new EnumMap<>(Team.class);
     private final Map<Team, Map<String, Integer>> teamUpgradeLevels = new EnumMap<>(Team.class);
@@ -94,6 +96,7 @@ public final class GameManager {
             scores.put(team, 0);
             flagHome.put(team, true);
             teamCredits.put(team, 0);
+            flagCurseActive.put(team, false);
             Map<String, Integer> levels = new HashMap<>();
             levels.put("swift", 0);
             levels.put("fortify", 0);
@@ -184,7 +187,7 @@ public final class GameManager {
                 + plugin.getConfig().getInt("economy.shop.bow-cost", 55)));
         player.sendMessage(BlueDartPlugin.color("&e/bd buy armor &7- Full iron armor set: &6"
                 + plugin.getConfig().getInt("economy.shop.armor-cost", 100)));
-        player.sendMessage(BlueDartPlugin.color("&e/bd upgrade <swift|fortify|power> &7- Team upgrades"));
+        player.sendMessage(BlueDartPlugin.color("&e/bd upgrade <swift|fortify|power|curse> &7- Team upgrades"));
         player.sendMessage(BlueDartPlugin.color("&7Your balance: &6" + coins(player) + " coins"));
     }
 
@@ -292,11 +295,40 @@ public final class GameManager {
             case "swift" -> cost = plugin.getConfig().getInt("economy.team-upgrades.swift-cost", 70);
             case "fortify" -> cost = plugin.getConfig().getInt("economy.team-upgrades.fortify-cost", 80);
             case "power" -> cost = plugin.getConfig().getInt("economy.team-upgrades.power-cost", 90);
+            case "curse" -> cost = plugin.getConfig().getInt("economy.team-upgrades.curse-cost", 85);
             default -> {
                 player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
                         + "&cChoose swift, fortify or power."));
                 return false;
             }
+        }
+
+        if (upgrade.equals("curse")) {
+            long awaySince = flagAwaySince.getOrDefault(team, 0L);
+            int unlockSeconds = Math.max(0, plugin.getConfig().getInt("match.flag-curse-unlock-seconds", 90));
+            if (isFlagHome(team) || awaySince == 0L || System.currentTimeMillis() - awaySince < unlockSeconds * 1000L) {
+                player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                        + "&cFlag Curse unlocks after your flag has been away for "
+                        + unlockSeconds + " seconds."));
+                return false;
+            }
+            if (flagCurseActive.getOrDefault(team, false)) {
+                player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                        + "&eYour team's Flag Curse is already active."));
+                return false;
+            }
+            if (teamCredits(team) < cost) {
+                player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                        + "&cYour team needs " + (cost - teamCredits(team)) + " more team credits."));
+                return false;
+            }
+            teamCredits.put(team, teamCredits(team) - cost);
+            flagCurseActive.put(team, true);
+            Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + team.color()
+                    + team.displayName() + " &factivated &dFlag Curse&f! The enemy flag carrier is weakened."));
+            applyTeamUpgrades();
+            refreshHud();
+            return true;
         }
 
         Map<String, Integer> levels = teamUpgradeLevels.get(team);
@@ -330,6 +362,22 @@ public final class GameManager {
             applyTeamEffect(player, PotionEffectType.SPEED, levels.getOrDefault("swift", 0));
             applyTeamEffect(player, PotionEffectType.RESISTANCE, levels.getOrDefault("fortify", 0));
             applyTeamEffect(player, PotionEffectType.STRENGTH, levels.getOrDefault("power", 0));
+        }
+        for (Team flagTeam : Team.values()) {
+            if (!flagCurseActive.getOrDefault(flagTeam, false)) continue;
+            UUID carrierId = flagCarrier.get(flagTeam);
+            Player carrier = carrierId == null ? null : Bukkit.getPlayer(carrierId);
+            if (carrier != null) {
+                applyTimedEffect(carrier, PotionEffectType.SLOWNESS, 1);
+                applyTimedEffect(carrier, PotionEffectType.WEAKNESS, 0);
+            }
+        }
+    }
+
+    private void applyTimedEffect(Player player, PotionEffectType type, int amplifier) {
+        PotionEffect current = player.getPotionEffect(type);
+        if (current == null || current.getAmplifier() < amplifier || current.getDuration() < 30) {
+            player.addPotionEffect(new PotionEffect(type, 80, amplifier, true, false, true), true);
         }
     }
 
@@ -734,6 +782,8 @@ public final class GameManager {
                 || playerLocation.distanceSquared(enemyFlag) > pickupRadius * pickupRadius) return;
 
         flagHome.put(enemy, false);
+        flagAwaySince.put(enemy, System.currentTimeMillis());
+        flagCurseActive.put(enemy, false);
         removeFlagDisplay(enemy);
         flagCarrier.put(enemy, player.getUniqueId());
         applyCarrierGlow(player);
@@ -835,6 +885,7 @@ public final class GameManager {
 
         flagCarrier.put(flagTeam, player.getUniqueId());
         flagHome.put(flagTeam, false);
+        flagAwaySince.putIfAbsent(flagTeam, System.currentTimeMillis());
         applyCarrierGlow(player);
         applyCarrierSlowdown(player);
         refreshHud();
@@ -929,6 +980,8 @@ public final class GameManager {
 
         removeDroppedFlag(flagTeam);
         droppedAt.remove(flagTeam);
+        flagAwaySince.remove(flagTeam);
+        flagCurseActive.put(flagTeam, false);
         flagHome.put(flagTeam, true);
         refreshFlagDisplay(flagTeam);
     }
