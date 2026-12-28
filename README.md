@@ -2,9 +2,9 @@
 
 **Capture the flag. Control the field. Bring your team home.**
 
-**[Open the interactive browser visual playground](https://bluedart-visual-playground.vercel.app/)** — explore the arena, flags, scoring, carrier glow, death drops and recovery without installing Minecraft. It is a rule visualizer, not a live Minecraft server.
+**[Open the interactive browser visual playground](https://bluedart-visual-playground.vercel.app/)** — explore the arena, flag pickup, captures, carrier glow and death drops without installing Minecraft. It is a browser rule visualizer, not a live Minecraft server.
 
-BlueDart is a fast team-based Capture the Flag plugin for Minecraft **1.21.x**, built against the Bukkit/Spigot API for compatibility with **Spigot, Paper and Purpur**. The gameplay direction takes inspiration from polished Minecraft minigame servers: clear team identity, readable match information, quick feedback and balanced teams.
+BlueDart is a team-based Capture the Flag plugin for Minecraft **1.21.x**, built against the Bukkit/Spigot API for compatibility with **Spigot, Paper and Purpur**.
 
 ## Requirements
 
@@ -17,81 +17,86 @@ BlueDart is a fast team-based Capture the Flag plugin for Minecraft **1.21.x**, 
 
 Run from the repository root:
 
-\`\`\`bash
+```bash
 mvn clean package
-\`\`\`
+```
 
-The plugin JAR is generated in \`target/\`. Put it into the server's \`plugins/\` folder and restart.
+The plugin JAR is generated in `target/`. Put it into the server's `plugins/` folder and restart.
 
 ## Configure an arena
 
 Stand at the desired locations and run:
 
-\`\`\`text
+```text
 /bd setspawn red
 /bd setspawn blue
 /bd setflag red
 /bd setflag blue
-\`\`\`
+```
 
-Players join with \`/bd join auto\` for automatic team balancing, or choose a side with \`/bd join red\` or \`/bd join blue\`. Start with \`/bd start\`.
+Players join with `/bd join auto` for automatic team balancing, or choose a side with `/bd join red` or `/bd join blue`. Start with `/bd start`.
 
 ## Player commands
 
 | Command | Purpose |
 |---|---|
-| \`/bd join auto\` | Join the smaller team automatically |
-| \`/bd join <red|blue>\` | Join a team if it stays balanced |
-| \`/bd leave\` | Leave your team |
-| \`/bd status\` | View score, team sizes and elapsed time |
-| \`/bd help\` | Show commands |
+| `/bd join auto` | Join the smaller team automatically |
+| `/bd join <red|blue>` | Join a team if it stays balanced |
+| `/bd leave` | Leave your team |
+| `/bd status` | View score, team sizes and elapsed time |
+| `/bd coins` | View your persistent coin balance |
+| `/bd stats` | View kills, deaths, assists, captures and flag returns |
+| `/bd shop` | Browse match items and team upgrades |
+| `/bd buy <item>` | Buy speed, shield, golden apple, ender pearl, arrows, iron sword, bow or iron armor |
+| `/bd upgrade <name>` | Buy Swift, Fortify, Power or Flag Curse with shared team credits |
+| `/bd help` | Show commands |
 
 ## Admin commands
 
 | Command | Permission | Purpose |
 |---|---|---|
-| \`/bd setspawn <red|blue>\` | \`bluedart.admin\` | Save a team spawn |
-| \`/bd setflag <red|blue>\` | \`bluedart.admin\` | Save a team's flag location |
-| \`/bd start\` | \`bluedart.admin\` | Start a match |
-| \`/bd stop\` | \`bluedart.admin\` | Stop a match |
+| `/bd setspawn <red|blue>` | `bluedart.admin` | Save a team spawn |
+| `/bd setflag <red|blue>` | `bluedart.admin` | Save a team's flag location |
+| `/bd start` | `bluedart.admin` | Start a match |
+| `/bd stop` | `bluedart.admin` | Stop a match |
 
 ## Match features
 
 - Red and Blue teams with automatic balancing and configurable team limits
-- A live sidebar scoreboard with team scores, flag states and match timer
-- Action-bar updates for your own flag and the enemy flag
-- A configurable five-minute match timer, with a winner or draw when time expires
-- Configurable score limit (first to three by default)
-- Banner markers at each home flag
-- Proximity-based flag pickup and capture
-- Carrier glow, pickup sounds and capture effects
+- A live sidebar scoreboard with team scores, flag states, match timer, coins and team credits
+- First to the configurable capture limit wins; a timer can end the match in a win or draw
+- Banner markers at each home flag, proximity-based pickup and capture
+- Carrier glow and reduced movement speed while carrying a flag
 - A carried flag drops when its carrier dies, disconnects or leaves
 - Defenders can recover their dropped flag; attackers can steal it
-- Dropped flags return home if left until despawn
-- Players respawn at their saved team spawn during an active match
-- Temporary spawn protection and a protected spawn radius to reduce spawn-killing
-- Flag carriers move more slowly and regain their previous movement speed when the flag is dropped or returned
-- Dropped flags are recovered automatically if their item is destroyed or the configured recovery timer expires
-- Matches end if one team has no online players for the configured forfeit grace period
-- Persistent player coins, kill/assist/capture/return rewards and a configurable item shop
+- Dropped flags return if the item is destroyed or the configured recovery timer expires
+- Respawn at the saved team spawn with temporary protection and a protected spawn radius
+- Empty-team forfeit after a configurable grace period
+- Persistent personal coins and rewards for kills, assists, captures and flag returns
+- Item shop with Speed, Resistance, golden apples, ender pearls, arrows, iron swords, bows and iron armor
 - Shared team credits earned through objectives and combat
-- Three purchasable team upgrades: Swift (Speed), Fortify (Resistance) and Power (Strength), each with two levels
-- Post-match top-player summary and per-player match statistics
+- Swift (Speed), Fortify (Resistance) and Power (Strength) team buffs, each with two levels
+- Flag Curse: after your flag has been away for the configured period, your team can spend credits to slow and weaken its carrier
+- Match MVP summary and individual match statistics
 
 ## Configuration
 
-The first-run \`config.yml\` contains the main match settings:
+The first-run `config.yml` contains:
 
-- \`score-to-win\`: captures needed to win
-- \`time-limit-seconds\`: match duration; use \`0\` for no timer
-- \`minimum-players-per-team\`: required players on each side before starting
-- \`players-per-team\`: team capacity; use \`0\` for no limit
-- \`balance-teams\`: prevent teams from becoming uneven
-- \`sidebar-enabled\`: enable or disable the in-game HUD
-- \`flag-pickup-radius\` and \`capture-radius\`: objective distances in blocks
+- `match.score-to-win` and `match.time-limit-seconds`: win condition and match duration
+- `match.minimum-players-per-team`, `match.players-per-team` and `match.balance-teams`: team requirements and balancing
+- `match.flag-pickup-radius` and `match.capture-radius`: objective distances in blocks
+- `match.flag-carrier-walk-speed`: movement speed while carrying a flag
+- `match.dropped-flag-return-seconds`: dropped-flag recovery timer; set to `0` to disable
+- `match.spawn-protection-seconds` and `match.spawn-protection-radius`: respawn and base protection
+- `match.empty-team-forfeit-seconds`: grace period before an empty team forfeits
+- `match.flag-curse-unlock-seconds`: time your flag must remain away before Flag Curse can be purchased
+- `economy`: player rewards, shared team credits, shop prices and team-upgrade costs
+
+Player coin balances are stored in `plugins/BlueDart/coins.yml`.
 
 ## Automated checks
 
-GitHub Actions builds with Java 21, starts a temporary Paper 1.21.11 server, verifies that BlueDart loads, and smoke-tests the main console commands. This is a startup/command check, not a full multiplayer gameplay simulation.
+GitHub Actions builds with Java 21, starts a temporary Paper 1.21.11 server, verifies that BlueDart loads, and smoke-tests the main console commands. This confirms build and startup behavior; it is not a full multiplayer gameplay simulation.
 
 BlueDart is still an early development build. Compatibility is targeted through the Spigot API; real multiplayer testing is still needed on Spigot, Paper and Purpur across the supported 1.21.x versions.
