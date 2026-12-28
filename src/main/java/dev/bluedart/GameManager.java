@@ -14,6 +14,14 @@ import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
+import org.bukkit.configuration.file.YamlConfiguration;
+import java.io.File;
+import java.io.IOException;
+import java.util.Comparator;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
@@ -48,6 +56,17 @@ public final class GameManager {
     private final Map<Team, ArmorStand> flagDisplays = new EnumMap<>(Team.class);
     private final Map<Team, Item> droppedFlags = new EnumMap<>(Team.class);
     private final Map<UUID, Boolean> previousGlowing = new HashMap<>();
+    private final Map<UUID, Float> previousWalkSpeeds = new HashMap<>();
+    private final Map<UUID, Long> spawnProtectedUntil = new HashMap<>();
+    private final Map<Team, Long> droppedAt = new EnumMap<>(Team.class);
+    private final Map<Team, Integer> emptyTeamSeconds = new EnumMap<>(Team.class);
+    private final Map<Team, Integer> teamCredits = new EnumMap<>(Team.class);
+    private final Map<Team, Map<String, Integer>> teamUpgradeLevels = new EnumMap<>(Team.class);
+    private final Map<UUID, Integer> wallet = new HashMap<>();
+    private final Map<UUID, PlayerStats> matchStats = new HashMap<>();
+    private final Map<UUID, Map<UUID, Long>> damageContributors = new HashMap<>();
+    private final File coinsFile;
+    private final YamlConfiguration coinsData;
 
     private final Map<UUID, Scoreboard> originalScoreboards = new HashMap<>();
     private final Map<UUID, Scoreboard> gameScoreboards = new HashMap<>();
@@ -61,16 +80,341 @@ public final class GameManager {
     public GameManager(BlueDartPlugin plugin) {
         this.plugin = plugin;
         this.flagItemKey = new NamespacedKey(plugin, "flag_team");
+        this.coinsFile = new File(plugin.getDataFolder(), "coins.yml");
+        this.coinsData = YamlConfiguration.loadConfiguration(coinsFile);
+        for (String key : coinsData.getKeys(false)) {
+            try {
+                wallet.put(UUID.fromString(key), Math.max(0, coinsData.getInt(key)));
+            } catch (IllegalArgumentException ignored) {
+                plugin.getLogger().warning("Ignoring invalid UUID in coins.yml: " + key);
+            }
+        }
 
         for (Team team : Team.values()) {
             scores.put(team, 0);
             flagHome.put(team, true);
+            teamCredits.put(team, 0);
+            Map<String, Integer> levels = new HashMap<>();
+            levels.put("swift", 0);
+            levels.put("fortify", 0);
+            levels.put("power", 0);
+            teamUpgradeLevels.put(team, levels);
+            emptyTeamSeconds.put(team, 0);
             loadLocation(team, "spawns");
             loadLocation(team, "flags");
         }
 
         removeStaleWorldArtifacts();
         for (Team team : Team.values()) refreshFlagDisplay(team);
+    }
+
+
+    private static final class PlayerStats {
+        int kills;
+        int deaths;
+        int assists;
+        int captures;
+        int flagReturns;
+    }
+
+    public int coins(Player player) {
+        return wallet.getOrDefault(player.getUniqueId(), 0);
+    }
+
+    public int teamCredits(Team team) {
+        return teamCredits.getOrDefault(team, 0);
+    }
+
+    private void saveWallet() {
+        for (Map.Entry<UUID, Integer> entry : wallet.entrySet()) {
+            coinsData.set(entry.getKey().toString(), Math.max(0, entry.getValue()));
+        }
+        try {
+            if (!plugin.getDataFolder().exists() && !plugin.getDataFolder().mkdirs()) {
+                plugin.getLogger().warning("Could not create the BlueDart data folder.");
+                return;
+            }
+            coinsData.save(coinsFile);
+        } catch (IOException exception) {
+            plugin.getLogger().warning("Could not save coins.yml: " + exception.getMessage());
+        }
+    }
+
+    private void rewardCoins(Player player, int amount, String reason) {
+        if (amount <= 0) return;
+        int total = wallet.merge(player.getUniqueId(), amount, Integer::sum);
+        player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                + "&6+" + amount + " coins &7(" + reason + ") &8• &eBalance: " + total));
+        saveWallet();
+    }
+
+    private void grantTeamCredits(Team team, int amount) {
+        if (team != null && amount > 0) {
+            teamCredits.merge(team, amount, Integer::sum);
+        }
+    }
+
+    public void showStats(Player player) {
+        PlayerStats stats = matchStats.computeIfAbsent(player.getUniqueId(), ignored -> new PlayerStats());
+        player.sendMessage(BlueDartPlugin.color("&8&m------ &9&lBlue&c&lDart &fMatch Stats &8&m------"));
+        player.sendMessage(BlueDartPlugin.color("&fKills: &a" + stats.kills
+                + "  &fDeaths: &c" + stats.deaths + "  &fAssists: &e" + stats.assists));
+        player.sendMessage(BlueDartPlugin.color("&fCaptures: &6" + stats.captures
+                + "  &fFlag returns: &b" + stats.flagReturns));
+        player.sendMessage(BlueDartPlugin.color("&fWallet: &6" + coins(player)
+                + " coins &8| &fTeam credits: &e"
+                + (teamOf(player) == null ? 0 : teamCredits(teamOf(player)))));
+    }
+
+    public void showShop(Player player) {
+        player.sendMessage(BlueDartPlugin.color("&8&m------ &6&lBlueDart Shop &8&m------"));
+        player.sendMessage(BlueDartPlugin.color("&e/bd buy speed &7- Speed II, 15s: &6"
+                + plugin.getConfig().getInt("economy.shop.speed-cost", 25)));
+        player.sendMessage(BlueDartPlugin.color("&e/bd buy shield &7- Resistance II, 8s: &6"
+                + plugin.getConfig().getInt("economy.shop.shield-cost", 30)));
+        player.sendMessage(BlueDartPlugin.color("&e/bd buy gap &7- Golden apple: &6"
+                + plugin.getConfig().getInt("economy.shop.golden-apple-cost", 35)));
+        player.sendMessage(BlueDartPlugin.color("&e/bd buy pearl &7- Ender pearl: &6"
+                + plugin.getConfig().getInt("economy.shop.ender-pearl-cost", 45)));
+        player.sendMessage(BlueDartPlugin.color("&e/bd buy arrows &7- 8 arrows: &6"
+                + plugin.getConfig().getInt("economy.shop.arrows-cost", 12)));
+        player.sendMessage(BlueDartPlugin.color("&e/bd upgrade <swift|fortify|power> &7- Team upgrades"));
+        player.sendMessage(BlueDartPlugin.color("&7Your balance: &6" + coins(player) + " coins"));
+    }
+
+    public boolean buyItem(Player player, String itemName) {
+        if (state != MatchState.RUNNING || teamOf(player) == null) {
+            player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                    + "&cYou can only use the shop while playing in a match."));
+            return false;
+        }
+
+        String item = itemName.toLowerCase();
+        int cost;
+        ItemStack reward = null;
+        PotionEffect effect = null;
+        switch (item) {
+            case "speed" -> {
+                cost = plugin.getConfig().getInt("economy.shop.speed-cost", 25);
+                effect = new PotionEffect(PotionEffectType.SPEED, 20 * 15, 1, true, false, true);
+            }
+            case "shield" -> {
+                cost = plugin.getConfig().getInt("economy.shop.shield-cost", 30);
+                effect = new PotionEffect(PotionEffectType.RESISTANCE, 20 * 8, 1, true, false, true);
+            }
+            case "gap", "goldenapple" -> {
+                cost = plugin.getConfig().getInt("economy.shop.golden-apple-cost", 35);
+                reward = new ItemStack(Material.GOLDEN_APPLE);
+            }
+            case "pearl", "enderpearl" -> {
+                cost = plugin.getConfig().getInt("economy.shop.ender-pearl-cost", 45);
+                reward = new ItemStack(Material.ENDER_PEARL);
+            }
+            case "arrows" -> {
+                cost = plugin.getConfig().getInt("economy.shop.arrows-cost", 12);
+                reward = new ItemStack(Material.ARROW, 8);
+            }
+            default -> {
+                player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                        + "&cUnknown item. Use /bd shop."));
+                return false;
+            }
+        }
+
+        int balance = coins(player);
+        if (balance < cost) {
+            player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                    + "&cYou need " + (cost - balance) + " more coins."));
+            return false;
+        }
+        if (reward != null) {
+            Map<Integer, ItemStack> leftovers = player.getInventory().addItem(reward);
+            if (!leftovers.isEmpty()) {
+                player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                        + "&cYour inventory is full."));
+                return false;
+            }
+        } else if (effect != null) {
+            player.addPotionEffect(effect, true);
+        }
+
+        wallet.put(player.getUniqueId(), balance - cost);
+        saveWallet();
+        player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                + "&aPurchased &f" + item + " &afor &6" + cost + " coins."));
+        return true;
+    }
+
+    public boolean buyTeamUpgrade(Player player, String upgradeName) {
+        Team team = teamOf(player);
+        if (state != MatchState.RUNNING || team == null) {
+            player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                    + "&cYou must be playing in a match to buy a team upgrade."));
+            return false;
+        }
+
+        String upgrade = upgradeName.toLowerCase();
+        int cost;
+        switch (upgrade) {
+            case "swift" -> cost = plugin.getConfig().getInt("economy.team-upgrades.swift-cost", 70);
+            case "fortify" -> cost = plugin.getConfig().getInt("economy.team-upgrades.fortify-cost", 80);
+            case "power" -> cost = plugin.getConfig().getInt("economy.team-upgrades.power-cost", 90);
+            default -> {
+                player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                        + "&cChoose swift, fortify or power."));
+                return false;
+            }
+        }
+
+        Map<String, Integer> levels = teamUpgradeLevels.get(team);
+        int level = levels.getOrDefault(upgrade, 0);
+        if (level >= 2) {
+            player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                    + "&cYour team already has the maximum level of that upgrade."));
+            return false;
+        }
+        if (teamCredits(team) < cost) {
+            player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                    + "&cYour team needs " + (cost - teamCredits(team)) + " more team credits."));
+            return false;
+        }
+
+        teamCredits.put(team, teamCredits(team) - cost);
+        levels.put(upgrade, level + 1);
+        Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + team.color()
+                + team.displayName() + " &fteam purchased &e" + upgrade
+                + " &fupgrade (level " + (level + 1) + ")."));
+        applyTeamUpgrades();
+        refreshHud();
+        return true;
+    }
+
+    private void applyTeamUpgrades() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            Team team = teamOf(player);
+            if (team == null) continue;
+            Map<String, Integer> levels = teamUpgradeLevels.get(team);
+            applyTeamEffect(player, PotionEffectType.SPEED, levels.getOrDefault("swift", 0));
+            applyTeamEffect(player, PotionEffectType.RESISTANCE, levels.getOrDefault("fortify", 0));
+            applyTeamEffect(player, PotionEffectType.STRENGTH, levels.getOrDefault("power", 0));
+        }
+    }
+
+    private void applyTeamEffect(Player player, PotionEffectType type, int level) {
+        if (level <= 0) return;
+        int amplifier = level - 1;
+        PotionEffect current = player.getPotionEffect(type);
+        if (current == null || current.getAmplifier() < amplifier || current.getDuration() < 30) {
+            player.addPotionEffect(new PotionEffect(type, 80, amplifier, true, false, true), true);
+        }
+    }
+
+    private boolean isNearOwnSpawn(Player player) {
+        Team team = teamOf(player);
+        Location spawn = team == null ? null : spawns.get(team);
+        if (spawn == null || !sameWorld(player.getLocation(), spawn)) return false;
+        double radius = Math.max(0, plugin.getConfig().getDouble("match.spawn-protection-radius", 10.0));
+        return player.getLocation().distanceSquared(spawn) <= radius * radius;
+    }
+
+    private boolean isSpawnProtected(Player player) {
+        return System.currentTimeMillis() < spawnProtectedUntil.getOrDefault(player.getUniqueId(), 0L)
+                || isNearOwnSpawn(player);
+    }
+
+    public void handleDamage(EntityDamageByEntityEvent event) {
+        if (state != MatchState.RUNNING || !(event.getEntity() instanceof Player victim)) return;
+        Player attacker = null;
+        if (event.getDamager() instanceof Player direct) {
+            attacker = direct;
+        } else if (event.getDamager() instanceof Projectile projectile
+                && projectile.getShooter() instanceof Player shooter) {
+            attacker = shooter;
+        }
+        if (attacker == null) return;
+
+        Team victimTeam = teamOf(victim);
+        Team attackerTeam = teamOf(attacker);
+        if (victimTeam == null || attackerTeam == null || victimTeam == attackerTeam
+                || isSpawnProtected(victim) || isSpawnProtected(attacker)) {
+            event.setCancelled(true);
+            return;
+        }
+
+        if (event.getFinalDamage() > 0) {
+            damageContributors.computeIfAbsent(victim.getUniqueId(), ignored -> new HashMap<>())
+                    .put(attacker.getUniqueId(), System.currentTimeMillis());
+        }
+    }
+
+    private void applyCarrierSlowdown(Player player) {
+        previousWalkSpeeds.putIfAbsent(player.getUniqueId(), player.getWalkSpeed());
+        float speed = (float) plugin.getConfig().getDouble("match.flag-carrier-walk-speed", 0.15);
+        player.setWalkSpeed(Math.max(0.05f, Math.min(1.0f, speed)));
+    }
+
+    private void clearCarrierSlowdown(UUID playerId) {
+        Float previous = previousWalkSpeeds.remove(playerId);
+        Player player = Bukkit.getPlayer(playerId);
+        if (previous != null && player != null) player.setWalkSpeed(previous);
+    }
+
+    private void maintainDroppedFlags() {
+        long now = System.currentTimeMillis();
+        int timeout = plugin.getConfig().getInt("match.dropped-flag-return-seconds", 45);
+        for (Team team : Team.values()) {
+            Item dropped = droppedFlags.get(team);
+            if (dropped == null) continue;
+            if (!dropped.isValid()) {
+                returnFlagHome(team);
+                Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + team.color()
+                        + team.displayName() + " &fflag was automatically recovered."));
+            } else if (timeout > 0 && now - droppedAt.getOrDefault(team, now) >= timeout * 1000L) {
+                returnFlagHome(team);
+                Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + team.color()
+                        + team.displayName() + " &fflag returned to base after the recovery timer expired."));
+            }
+        }
+    }
+
+    private void checkTeamForfeit() {
+        int grace = Math.max(1, plugin.getConfig().getInt("match.empty-team-forfeit-seconds", 15));
+        for (Team team : Team.values()) {
+            if (players(team) == 0) {
+                emptyTeamSeconds.merge(team, 1, Integer::sum);
+            } else {
+                emptyTeamSeconds.put(team, 0);
+            }
+        }
+        int redEmpty = emptyTeamSeconds.getOrDefault(Team.RED, 0);
+        int blueEmpty = emptyTeamSeconds.getOrDefault(Team.BLUE, 0);
+        if (redEmpty >= grace && blueEmpty >= grace) {
+            stop("both teams left the match");
+        } else if (redEmpty >= grace) {
+            finishMatch(Team.BLUE, "Red team forfeited");
+        } else if (blueEmpty >= grace) {
+            finishMatch(Team.RED, "Blue team forfeited");
+        }
+    }
+
+    private void announceTopPlayers() {
+        List<Map.Entry<UUID, PlayerStats>> ranked = new ArrayList<>(matchStats.entrySet());
+        ranked.sort(Comparator.<Map.Entry<UUID, PlayerStats>>comparingInt(e ->
+                e.getValue().captures * 100 + e.getValue().flagReturns * 10
+                        + e.getValue().kills * 3 + e.getValue().assists).reversed());
+        if (ranked.isEmpty()) return;
+        Bukkit.broadcastMessage(BlueDartPlugin.color("&8&m------ &6&lMatch MVPs &8&m------"));
+        int place = 1;
+        for (Map.Entry<UUID, PlayerStats> entry : ranked) {
+            if (place > 3) break;
+            String name = Bukkit.getOfflinePlayer(entry.getKey()).getName();
+            if (name == null) name = "Player";
+            PlayerStats stats = entry.getValue();
+            Bukkit.broadcastMessage(BlueDartPlugin.color("&e#" + place + " &f" + name
+                    + " &8- &6" + stats.captures + " captures, &a" + stats.kills
+                    + " kills, &b" + stats.flagReturns + " returns"));
+            place++;
+        }
     }
 
     private void loadLocation(Team team, String section) {
