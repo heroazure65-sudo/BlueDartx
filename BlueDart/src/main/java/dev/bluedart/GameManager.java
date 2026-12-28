@@ -55,10 +55,7 @@ public final class GameManager {
         (section.equals("spawns") ? spawns : flags).put(team, location.clone());
     }
 
-    public boolean hasSetup() {
-        return spawns.size() == 2 && flags.size() == 2;
-    }
-
+    public boolean hasSetup() { return spawns.size() == 2 && flags.size() == 2; }
     public MatchState state() { return state; }
     public Team teamOf(Player player) { return teams.get(player.getUniqueId()); }
     public int score(Team team) { return scores.get(team); }
@@ -68,7 +65,8 @@ public final class GameManager {
     public boolean join(Player player, Team team) {
         if (state == MatchState.RUNNING) return false;
         teams.put(player.getUniqueId(), team);
-        player.sendMessage(plugin.messagePrefix() + team.color() + "You joined the " + team.displayName() + " team.");
+        player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix() + team.color()
+                + "You joined the " + team.displayName() + " team."));
         return true;
     }
 
@@ -87,7 +85,8 @@ public final class GameManager {
             Team team = teamOf(player);
             if (team != null) teleportToSpawn(player, team);
         }
-        Bukkit.broadcastMessage(plugin.messagePrefix() + " &aThe match has started! Capture the enemy flag.");
+        Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                + "&aThe match has started! Capture the enemy flag."));
         return true;
     }
 
@@ -96,7 +95,7 @@ public final class GameManager {
         state = MatchState.STOPPED;
         flagHome.replaceAll((team, home) -> true);
         flagCarrier.clear();
-        Bukkit.broadcastMessage(plugin.messagePrefix() + " &eMatch stopped: " + reason);
+        Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + "&eMatch stopped: " + reason));
     }
 
     public void handleMove(Player player, Location to) {
@@ -111,36 +110,41 @@ public final class GameManager {
                 && sameWorld(to, enemyFlag) && to.distanceSquared(enemyFlag) <= pickupRadius * pickupRadius) {
             flagHome.put(enemy, false);
             flagCarrier.put(enemy, player.getUniqueId());
-            player.sendTitle(Team.RED == enemy ? "&cFLAG TAKEN" : "&9FLAG TAKEN",
-                    "&fReturn to your base!", 5, 35, 10);
-            Bukkit.broadcastMessage(plugin.messagePrefix() + playerTeam.color() + player.getName()
-                    + " &fhas taken the " + enemy.color() + enemy.displayName() + " &fflag!");
+            player.sendTitle(BlueDartPlugin.color(enemy.color() + "FLAG TAKEN"),
+                    BlueDartPlugin.color("&fReturn to your base!"), 5, 35, 10);
+            Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + playerTeam.color()
+                    + player.getName() + " &fhas taken the " + enemy.color()
+                    + enemy.displayName() + " &fflag!"));
         }
 
-        if (flagCarrier.containsValue(player.getUniqueId()) && isFlagHome(playerTeam)) {
-            Location ownFlag = flags.get(playerTeam);
-            double captureRadius = plugin.getConfig().getDouble("match.capture-radius", 2.5);
-            if (ownFlag != null && sameWorld(to, ownFlag) && to.distanceSquared(ownFlag) <= captureRadius * captureRadius) {
-                flagCarrier.entrySet().removeIf(entry -> entry.getValue().equals(player.getUniqueId()));
-                flagHome.put(enemy, true);
-                int newScore = scores.merge(playerTeam, 1, Integer::sum);
-                Bukkit.broadcastMessage(plugin.messagePrefix() + playerTeam.color() + player.getName()
-                        + " &fscored! " + Team.RED.color() + scores.get(Team.RED) + " &7- "
-                        + Team.BLUE.color() + scores.get(Team.BLUE));
-                player.sendTitle("&6CAPTURE!", "&fYour team scored.", 5, 40, 10);
-                int target = plugin.getConfig().getInt("match.score-to-win", 3);
-                if (newScore >= target) {
-                    Bukkit.broadcastMessage(plugin.messagePrefix() + playerTeam.color() + playerTeam.displayName()
-                            + " team wins the match!");
-                    stop("match complete");
-                }
-            }
+        UUID carriedFlagTeam = flagCarrier.entrySet().stream()
+                .filter(entry -> entry.getValue().equals(player.getUniqueId()))
+                .map(entry -> entry.getKey().name()).findFirst()
+                .map(Team::valueOf).orElse(null);
+        if (carriedFlagTeam == null || carriedFlagTeam == playerTeam || !isFlagHome(playerTeam)) return;
+
+        Location ownFlag = flags.get(playerTeam);
+        double captureRadius = plugin.getConfig().getDouble("match.capture-radius", 2.5);
+        if (ownFlag == null || !sameWorld(to, ownFlag)
+                || to.distanceSquared(ownFlag) > captureRadius * captureRadius) return;
+
+        flagCarrier.remove(carriedFlagTeam);
+        flagHome.put(carriedFlagTeam, true);
+        int newScore = scores.merge(playerTeam, 1, Integer::sum);
+        Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + playerTeam.color()
+                + player.getName() + " &fscored! " + Team.RED.color() + scores.get(Team.RED)
+                + " &7- " + Team.BLUE.color() + scores.get(Team.BLUE)));
+        player.sendTitle(BlueDartPlugin.color("&6CAPTURE!"),
+                BlueDartPlugin.color("&fYour team scored."), 5, 40, 10);
+        int target = plugin.getConfig().getInt("match.score-to-win", 3);
+        if (newScore >= target) {
+            Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + playerTeam.color()
+                    + playerTeam.displayName() + " team wins the match!"));
+            stop("match complete");
         }
     }
 
-    public void handleDeath(Player player) {
-        resetCarriedFlag(player.getUniqueId());
-    }
+    public void handleDeath(Player player) { resetCarriedFlag(player.getUniqueId()); }
 
     public void handleQuit(Player player) {
         resetCarriedFlag(player.getUniqueId());
@@ -152,8 +156,8 @@ public final class GameManager {
             if (carrier.equals(flagCarrier.get(flagTeam))) {
                 flagCarrier.remove(flagTeam);
                 flagHome.put(flagTeam, true);
-                Bukkit.broadcastMessage(plugin.messagePrefix() + flagTeam.color()
-                        + flagTeam.displayName() + " &fflag returned to base.");
+                Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + flagTeam.color()
+                        + flagTeam.displayName() + " &fflag returned to base."));
             }
         }
     }
