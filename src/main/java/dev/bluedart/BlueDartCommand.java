@@ -107,7 +107,7 @@ public final class BlueDartCommand implements CommandExecutor, TabCompleter {
             }
             case "buy" -> {
                 if (!(sender instanceof Player player)) return true;
-                if (args.length < 2) return usage(sender, "/bd buy <speed|shield|gap|pearl|arrows>");
+                if (args.length < 2) return usage(sender, "/bd buy <speed|shield|gap|pearl|arrows|sword|bow|armor>");
                 plugin.games().buyItem(player, args[1]);
             }
             case "upgrade" -> {
@@ -155,7 +155,7 @@ public final class BlueDartCommand implements CommandExecutor, TabCompleter {
                     .stream().filter(value -> value.startsWith(args[0].toLowerCase())).toList();
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("buy")) {
-            return List.of("speed", "shield", "gap", "pearl", "arrows")
+            return List.of("speed", "shield", "gap", "pearl", "arrows", "sword", "bow", "armor")
                     .stream().filter(value -> value.startsWith(args[1].toLowerCase())).toList();
         }
         if (args.length == 2 && args[0].equalsIgnoreCase("upgrade")) {
