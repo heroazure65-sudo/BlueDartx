@@ -4,7 +4,7 @@
 
 **[Open the interactive browser visual playground](https://bluedart-visual-playground.vercel.app/)** — explore the arena, flags, scoring, carrier glow, death drops and recovery without installing Minecraft. It is a rule visualizer, not a live Minecraft server.
 
-BlueDart is a team-based Capture the Flag plugin for Minecraft **1.21.x**, built against the Bukkit/Spigot API for compatibility with **Spigot, Paper and Purpur**.
+BlueDart is a fast team-based Capture the Flag plugin for Minecraft **1.21.x**, built against the Bukkit/Spigot API for compatibility with **Spigot, Paper and Purpur**. The gameplay direction takes inspiration from polished Minecraft minigame servers: clear team identity, readable match information, quick feedback and balanced teams.
 
 ## Requirements
 
@@ -17,65 +17,73 @@ BlueDart is a team-based Capture the Flag plugin for Minecraft **1.21.x**, built
 
 Run from the repository root:
 
-```bash
+\`\`\`bash
 mvn clean package
-```
+\`\`\`
 
-The plugin JAR is generated in `target/`. Put it into the server's `plugins/` folder and restart.
+The plugin JAR is generated in \`target/\`. Put it into the server's \`plugins/\` folder and restart.
 
 ## Configure an arena
 
 Stand at the desired locations and run:
 
-```text
+\`\`\`text
 /bd setspawn red
 /bd setspawn blue
 /bd setflag red
 /bd setflag blue
-```
+\`\`\`
 
-Players choose a side with `/bd join red` or `/bd join blue`. Start with `/bd start`.
+Players join with \`/bd join auto\` for automatic team balancing, or choose a side with \`/bd join red\` or \`/bd join blue\`. Start with \`/bd start\`.
 
 ## Player commands
 
 | Command | Purpose |
 |---|---|
-| `/bd join <red|blue>` | Join a team before the match |
-| `/bd leave` | Leave your team |
-| `/bd status` | View match state and score |
-| `/bd help` | Show commands |
+| \`/bd join auto\` | Join the smaller team automatically |
+| \`/bd join <red|blue>\` | Join a team if it stays balanced |
+| \`/bd leave\` | Leave your team |
+| \`/bd status\` | View score, team sizes and elapsed time |
+| \`/bd help\` | Show commands |
 
 ## Admin commands
 
 | Command | Permission | Purpose |
 |---|---|---|
-| `/bd setspawn <red|blue>` | `bluedart.admin` | Save a team spawn |
-| `/bd setflag <red|blue>` | `bluedart.admin` | Save a team's flag location |
-| `/bd start` | `bluedart.admin` | Start a match |
-| `/bd stop` | `bluedart.admin` | Stop a match |
+| \`/bd setspawn <red|blue>\` | \`bluedart.admin\` | Save a team spawn |
+| \`/bd setflag <red|blue>\` | \`bluedart.admin\` | Save a team's flag location |
+| \`/bd start\` | \`bluedart.admin\` | Start a match |
+| \`/bd stop\` | \`bluedart.admin\` | Stop a match |
 
-## Implemented gameplay
+## Match features
 
-- Two teams with saved spawns and flag locations
-- Visible banner markers at each home flag
+- Red and Blue teams with automatic balancing and configurable team limits
+- A live sidebar scoreboard with team scores, flag states and match timer
+- Action-bar updates for your own flag and the enemy flag
+- A configurable five-minute match timer, with a winner or draw when time expires
+- Configurable score limit (first to three by default)
+- Banner markers at each home flag
 - Proximity-based flag pickup and capture
-- Carrier glow so the flag runner can be tracked
-- A carried flag drops as a banner item when its carrier dies or disconnects
-- The defending team can recover its dropped flag; the attacking team can pick it up again
+- Carrier glow, pickup sounds and capture effects
+- A carried flag drops when its carrier dies, disconnects or leaves
+- Defenders can recover their dropped flag; attackers can steal it
 - Dropped flags return home if left until despawn
-- Players respawn at their saved team spawn while a match is running
-- Configurable score limit and match winner
+- Players respawn at their saved team spawn during an active match
 
-## Roadmap
+## Configuration
 
-- Arena bounds and lobby
-- Team balancing and minimum-player checks
-- Spectator mode and player kits
-- Team roles, match events and arena setup GUI
-- Multi-arena support and in-game setup GUI
+The first-run \`config.yml\` contains the main match settings:
+
+- \`score-to-win\`: captures needed to win
+- \`time-limit-seconds\`: match duration; use \`0\` for no timer
+- \`minimum-players-per-team\`: required players on each side before starting
+- \`players-per-team\`: team capacity; use \`0\` for no limit
+- \`balance-teams\`: prevent teams from becoming uneven
+- \`sidebar-enabled\`: enable or disable the in-game HUD
+- \`flag-pickup-radius\` and \`capture-radius\`: objective distances in blocks
 
 ## Automated checks
 
 GitHub Actions builds with Java 21, starts a temporary Paper 1.21.11 server, verifies that BlueDart loads, and smoke-tests the main console commands. This is a startup/command check, not a full multiplayer gameplay simulation.
 
-BlueDart is an early development build. Compatibility is targeted through the Spigot API; each server implementation and 1.21.x minor release still needs real-server testing.
+BlueDart is still an early development build. Compatibility is targeted through the Spigot API; real multiplayer testing is still needed on Spigot, Paper and Purpur across the supported 1.21.x versions.
