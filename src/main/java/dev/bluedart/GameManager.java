@@ -535,6 +535,11 @@ public final class GameManager {
     public void leave(Player player) {
         dropCarriedFlag(player);
         teams.remove(player.getUniqueId());
+        spawnProtectedUntil.remove(player.getUniqueId());
+        damageContributors.remove(player.getUniqueId());
+        for (Map<UUID, Long> contributors : damageContributors.values()) {
+            contributors.remove(player.getUniqueId());
+        }
         restoreHud(player);
         refreshHud();
     }
@@ -745,6 +750,11 @@ public final class GameManager {
     public void handleQuit(Player player) {
         dropCarriedFlag(player);
         teams.remove(player.getUniqueId());
+        spawnProtectedUntil.remove(player.getUniqueId());
+        damageContributors.remove(player.getUniqueId());
+        for (Map<UUID, Long> contributors : damageContributors.values()) {
+            contributors.remove(player.getUniqueId());
+        }
         restoreHud(player);
         refreshHud();
     }
@@ -933,6 +943,7 @@ public final class GameManager {
 
     private void removeDroppedFlag(Team team) {
         Item item = droppedFlags.remove(team);
+        droppedAt.remove(team);
         if (item != null && item.isValid()) item.remove();
     }
 
@@ -1067,6 +1078,9 @@ public final class GameManager {
         }
         for (UUID playerId : previousGlowing.keySet().toArray(UUID[]::new)) {
             clearCarrierGlow(playerId);
+        }
+        for (UUID playerId : previousWalkSpeeds.keySet().toArray(UUID[]::new)) {
+            clearCarrierSlowdown(playerId);
         }
         for (Player player : Bukkit.getOnlinePlayers()) restoreHud(player);
         saveWallet();
