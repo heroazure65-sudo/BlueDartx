@@ -203,14 +203,15 @@ public final class GameManager {
         teams.remove(player.getUniqueId());
     }
 
-    public void handleFlagPickup(Player player, Item item,
+    public void handleFlagPickup(Entity collector, Item item,
                                  org.bukkit.event.entity.EntityPickupItemEvent event) {
         Team flagTeam = readFlagTeam(item);
         if (flagTeam == null) return;
 
-        // Never let a mob, unassigned player, or ordinary inventory pickup consume a match flag.
+        // Never let a mob or an unassigned player consume a match flag.
         event.setCancelled(true);
         if (state != MatchState.RUNNING || !isTrackedDroppedFlag(flagTeam, item)) return;
+        if (!(collector instanceof Player player)) return;
 
         Team playerTeam = teamOf(player);
         if (playerTeam == null || carriedFlagBy(player.getUniqueId()) != null) return;
