@@ -1,9 +1,13 @@
 package dev.bluedart;
 
+import net.md_5.bungee.api.ChatMessageType;
+import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.ArmorStand;
@@ -13,11 +17,20 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.Objective;
+import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scheduler.BukkitTask;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 public final class GameManager {
     public enum MatchState { STOPPED, RUNNING }
@@ -35,7 +48,15 @@ public final class GameManager {
     private final Map<Team, ArmorStand> flagDisplays = new EnumMap<>(Team.class);
     private final Map<Team, Item> droppedFlags = new EnumMap<>(Team.class);
     private final Map<UUID, Boolean> previousGlowing = new HashMap<>();
+
+    private final Map<UUID, Scoreboard> originalScoreboards = new HashMap<>();
+    private final Map<UUID, Scoreboard> gameScoreboards = new HashMap<>();
+    private final Map<UUID, Objective> sidebarObjectives = new HashMap<>();
+    private final Map<UUID, Set<String>> sidebarEntries = new HashMap<>();
+
     private MatchState state = MatchState.STOPPED;
+    private int elapsedSeconds;
+    private BukkitTask hudTask;
 
     public GameManager(BlueDartPlugin plugin) {
         this.plugin = plugin;
@@ -49,9 +70,7 @@ public final class GameManager {
         }
 
         removeStaleWorldArtifacts();
-        for (Team team : Team.values()) {
-            refreshFlagDisplay(team);
-        }
+        for (Team team : Team.values()) refreshFlagDisplay(team);
     }
 
     private void loadLocation(Team team, String section) {
@@ -59,10 +78,11 @@ public final class GameManager {
         ConfigurationSection data = plugin.getConfig().getConfigurationSection(path);
         if (data == null) return;
 
-        World world = Bukkit.getWorld(data.getString("world", ""));
+        String worldName = data.getString("world", "");
+        World world = Bukkit.getWorld(worldName);
         if (world == null) {
             plugin.getLogger().warning("Could not load " + team.displayName() + " " + section
-                    + ": world '" + data.getString("world", "") + "' is not loaded.");
+                    + ": world '" + worldName + "' is not loaded.");
             return;
         }
 
@@ -93,37 +113,111 @@ public final class GameManager {
 
     public MatchState state() { return state; }
     public Team teamOf(Player player) { return teams.get(player.getUniqueId()); }
-    public int score(Team team) { return scores.get(team); }
+    public int score(Team team) { return scores.getOrDefault(team, 0); }
+    public int elapsedSeconds() { return elapsedSeconds; }
     public boolean isFlagHome(Team team) { return flagHome.getOrDefault(team, true); }
     public Location flagLocation(Team team) { return flags.get(team); }
 
+    public int players(Team team) {
+        return countPlayers(team, null);
+    }
+
+    public String startProblem() {
+        if (state == MatchState.RUNNING) return "A match is already running.";
+        if (!hasSetup()) return "Set both team flags and spawns first.";
+
+        int minimum = Math.max(1, plugin.getConfig().getInt("match.minimum-players-per-team", 1));
+        for (Team team : Team.values()) {
+            int online = players(team);
+            if (online < minimum) {
+                return "Need at least " + minimum + " online player"
+                        + (minimum == 1 ? "" : "s") + " on each team. "
+                        + team.displayName() + " has " + online + ".";
+            }
+        }
+        return "";
+    }
+
     public boolean join(Player player, Team team) {
         if (state == MatchState.RUNNING) return false;
-        teams.put(player.getUniqueId(), team);
+
+        UUID playerId = player.getUniqueId();
+        Team current = teams.get(playerId);
+        if (current == team) {
+            player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                    + "&eYou are already on the " + team.color() + team.displayName() + " &eteam."));
+            return true;
+        }
+
+        int targetSize = countPlayers(team, playerId);
+        int otherSize = countPlayers(team.opponent(), playerId);
+        int maximum = plugin.getConfig().getInt("match.players-per-team", 8);
+
+        if (maximum > 0 && targetSize >= maximum) {
+            player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                    + "&cThat team is full. Choose the other team or use /bd join auto."));
+            return false;
+        }
+
+        if (plugin.getConfig().getBoolean("match.balance-teams", true)
+                && targetSize > otherSize) {
+            player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                    + "&cTeams are balanced automatically. Choose " + team.opponent().color()
+                    + team.opponent().displayName() + " &cor use /bd join auto."));
+            return false;
+        }
+
+        teams.put(playerId, team);
         player.sendMessage(BlueDartPlugin.color(plugin.messagePrefix() + team.color()
                 + "You joined the " + team.displayName() + " team."));
+        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7f, 1.5f);
+        refreshHud();
         return true;
+    }
+
+    public boolean joinAuto(Player player) {
+        int red = countPlayers(Team.RED, player.getUniqueId());
+        int blue = countPlayers(Team.BLUE, player.getUniqueId());
+
+        Team selected;
+        if (red == blue) {
+            selected = ThreadLocalRandom.current().nextBoolean() ? Team.RED : Team.BLUE;
+        } else {
+            selected = red < blue ? Team.RED : Team.BLUE;
+        }
+        return join(player, selected);
     }
 
     public void leave(Player player) {
         dropCarriedFlag(player);
         teams.remove(player.getUniqueId());
+        restoreHud(player);
+        refreshHud();
     }
 
     public boolean start() {
-        if (state == MatchState.RUNNING || !hasSetup()) return false;
+        if (!startProblem().isEmpty()) return false;
 
         state = MatchState.RUNNING;
+        elapsedSeconds = 0;
         scores.replaceAll((team, score) -> 0);
         for (Team team : Team.values()) returnFlagHome(team);
 
         for (Player player : Bukkit.getOnlinePlayers()) {
             Team team = teamOf(player);
-            if (team != null) teleportToSpawn(player, team);
+            if (team == null) continue;
+            teleportToSpawn(player, team);
+            player.sendTitle(BlueDartPlugin.color("&a&lMATCH STARTED"),
+                    BlueDartPlugin.color("&fCapture the enemy flag!"), 5, 35, 10);
+            player.playSound(player.getLocation(), Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 1.2f);
         }
 
         Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix()
-                + "&aThe match has started! Capture the enemy flag."));
+                + "&aThe match has started! &7Capture the enemy flag."));
+        refreshHud();
+
+        if (hudTask != null) hudTask.cancel();
+        hudTask = Bukkit.getScheduler().runTaskTimer(plugin, this::tickMatch, 20L, 20L);
         return true;
     }
 
@@ -131,12 +225,66 @@ public final class GameManager {
         if (state == MatchState.STOPPED) return;
         state = MatchState.STOPPED;
 
+        if (hudTask != null) {
+            hudTask.cancel();
+            hudTask = null;
+        }
+
         for (Team team : Team.values()) returnFlagHome(team);
         for (UUID carrierId : previousGlowing.keySet().toArray(UUID[]::new)) {
             clearCarrierGlow(carrierId);
         }
 
-        Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + "&eMatch stopped: " + reason));
+        refreshHud();
+        Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                + "&eMatch ended: &f" + reason));
+    }
+
+    private void tickMatch() {
+        if (state != MatchState.RUNNING) return;
+        elapsedSeconds++;
+
+        int timeLimit = plugin.getConfig().getInt("match.time-limit-seconds", 300);
+        if (timeLimit > 0 && elapsedSeconds >= timeLimit) {
+            finishByTime();
+            return;
+        }
+        refreshHud();
+    }
+
+    private void finishByTime() {
+        int red = score(Team.RED);
+        int blue = score(Team.BLUE);
+
+        if (red == blue) {
+            Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix()
+                    + "&eTime is up! The match ends in a draw. &cRed " + red + " &7- &9Blue " + blue));
+            for (Player player : Bukkit.getOnlinePlayers()) {
+                if (teamOf(player) != null) {
+                    player.sendTitle(BlueDartPlugin.color("&e&lDRAW"),
+                            BlueDartPlugin.color("&fThe timer ran out."), 5, 50, 10);
+                    player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 0.7f);
+                }
+            }
+            stop("time limit reached — draw");
+            return;
+        }
+
+        finishMatch(red > blue ? Team.RED : Team.BLUE, "time limit reached");
+    }
+
+    private void finishMatch(Team winner, String reason) {
+        Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + winner.color()
+                + "&l" + winner.displayName() + " TEAM WINS! &7Final score: &c"
+                + score(Team.RED) + " &7- &9" + score(Team.BLUE)));
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (teamOf(player) == null) continue;
+            player.sendTitle(BlueDartPlugin.color(winner.color() + "&l" + winner.displayName() + " WINS"),
+                    BlueDartPlugin.color("&fFinal score: &c" + score(Team.RED) + " &7- &9" + score(Team.BLUE)),
+                    5, 60, 15);
+            player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.9f, 1.0f);
+        }
+        stop(reason);
     }
 
     public void handleMove(Player player, Location to) {
@@ -158,19 +306,19 @@ public final class GameManager {
 
         returnFlagHome(carriedFlagTeam);
         int newScore = scores.merge(playerTeam, 1, Integer::sum);
+        refreshHud();
 
         Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + playerTeam.color()
-                + player.getName() + " &fscored! " + Team.RED.color() + scores.get(Team.RED)
-                + " &7- " + Team.BLUE.color() + scores.get(Team.BLUE)));
-        player.sendTitle(BlueDartPlugin.color("&6CAPTURE!"),
+                + "&l" + player.getName() + " &fscored! &c" + scores.get(Team.RED)
+                + " &7- &9" + scores.get(Team.BLUE)));
+        player.sendTitle(BlueDartPlugin.color("&6&lCAPTURE!"),
                 BlueDartPlugin.color("&fYour team scored."), 5, 40, 10);
+        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.2f);
+        Location goal = ownFlag.clone().add(0, 1.0, 0);
+        goal.getWorld().spawnParticle(Particle.FIREWORK, goal, 35, 0.8, 0.7, 0.8, 0.08);
 
         int target = plugin.getConfig().getInt("match.score-to-win", 3);
-        if (newScore >= target) {
-            Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + playerTeam.color()
-                    + playerTeam.displayName() + " team wins the match!"));
-            stop("match complete");
-        }
+        if (newScore >= target) finishMatch(playerTeam, "score limit reached");
     }
 
     private void tryPickupHomeFlag(Player player, Team playerTeam, Location playerLocation) {
@@ -186,9 +334,13 @@ public final class GameManager {
         removeFlagDisplay(enemy);
         flagCarrier.put(enemy, player.getUniqueId());
         applyCarrierGlow(player);
+        refreshHud();
 
-        player.sendTitle(BlueDartPlugin.color(enemy.color() + "FLAG TAKEN"),
+        player.sendTitle(BlueDartPlugin.color(enemy.color() + "&lFLAG TAKEN"),
                 BlueDartPlugin.color("&fReturn to your base!"), 5, 35, 10);
+        player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1.0f, 0.8f);
+        player.getWorld().spawnParticle(Particle.END_ROD, player.getLocation().add(0, 1, 0),
+                12, 0.35, 0.5, 0.35, 0.02);
         Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + playerTeam.color()
                 + player.getName() + " &fhas taken the " + enemy.color()
                 + enemy.displayName() + " &fflag!"));
@@ -201,6 +353,8 @@ public final class GameManager {
     public void handleQuit(Player player) {
         dropCarriedFlag(player);
         teams.remove(player.getUniqueId());
+        restoreHud(player);
+        refreshHud();
     }
 
     public void handleRespawn(org.bukkit.event.player.PlayerRespawnEvent event) {
@@ -215,7 +369,6 @@ public final class GameManager {
         Team flagTeam = readFlagTeam(item);
         if (flagTeam == null) return;
 
-        // Never let a mob or an unassigned player consume a match flag.
         event.setCancelled(true);
         if (state != MatchState.RUNNING || !isTrackedDroppedFlag(flagTeam, item)) return;
         if (!(collector instanceof Player player)) return;
@@ -228,18 +381,22 @@ public final class GameManager {
         if (playerTeam == flagTeam) {
             flagHome.put(flagTeam, true);
             refreshFlagDisplay(flagTeam);
+            refreshHud();
+            player.sendTitle(BlueDartPlugin.color("&a&lFLAG RETURNED"),
+                    BlueDartPlugin.color("&fYour flag is safe."), 5, 30, 10);
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.9f, 1.4f);
             Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + playerTeam.color()
                     + player.getName() + " &freturned their team's dropped flag!"));
-            player.sendTitle(BlueDartPlugin.color("&aFLAG RETURNED"),
-                    BlueDartPlugin.color("&fYour flag is safe."), 5, 30, 10);
             return;
         }
 
         flagCarrier.put(flagTeam, player.getUniqueId());
         flagHome.put(flagTeam, false);
         applyCarrierGlow(player);
-        player.sendTitle(BlueDartPlugin.color(flagTeam.color() + "FLAG TAKEN"),
+        refreshHud();
+        player.sendTitle(BlueDartPlugin.color(flagTeam.color() + "&lFLAG TAKEN"),
                 BlueDartPlugin.color("&fCarry it back to your base!"), 5, 35, 10);
+        player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1.0f, 0.8f);
         Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + playerTeam.color()
                 + player.getName() + " &fpicked up the dropped " + flagTeam.color()
                 + flagTeam.displayName() + " &fflag!"));
@@ -252,6 +409,7 @@ public final class GameManager {
 
         event.setCancelled(true);
         returnFlagHome(flagTeam);
+        refreshHud();
         Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + flagTeam.color()
                 + flagTeam.displayName() + " &fflag returned to base after being left unattended."));
     }
@@ -266,6 +424,7 @@ public final class GameManager {
         Location dropLocation = player.getLocation();
         if (dropLocation.getWorld() == null) {
             returnFlagHome(flagTeam);
+            refreshHud();
             return;
         }
 
@@ -283,6 +442,7 @@ public final class GameManager {
         dropped.setCustomNameVisible(true);
         droppedFlags.put(flagTeam, dropped);
 
+        refreshHud();
         Bukkit.broadcastMessage(BlueDartPlugin.color(plugin.messagePrefix() + flagTeam.color()
                 + flagTeam.displayName() + " &fflag was dropped! Recover it or steal it."));
     }
@@ -304,6 +464,14 @@ public final class GameManager {
             if (entry.getValue().equals(playerId)) return entry.getKey();
         }
         return null;
+    }
+
+    private String flagStatus(Team team) {
+        if (isFlagHome(team)) return "&aHOME";
+        if (flagCarrier.containsKey(team)) return "&eCARRIED";
+        Item dropped = droppedFlags.get(team);
+        if (dropped != null && dropped.isValid()) return "&6DROPPED";
+        return "&cAWAY";
     }
 
     private void returnFlagHome(Team flagTeam) {
@@ -368,22 +536,105 @@ public final class GameManager {
                     entity.remove();
                     continue;
                 }
-                if (entity instanceof Item item && readFlagTeam(item) != null) {
-                    item.remove();
-                }
+                if (entity instanceof Item item && readFlagTeam(item) != null) item.remove();
             }
         }
     }
 
-    public void cleanup() {
-        for (Team team : Team.values()) {
-            removeFlagDisplay(team);
-            removeDroppedFlag(team);
+    private int countPlayers(Team team, UUID excludedPlayer) {
+        int count = 0;
+        for (Map.Entry<UUID, Team> entry : teams.entrySet()) {
+            if (entry.getValue() != team) continue;
+            if (excludedPlayer != null && entry.getKey().equals(excludedPlayer)) continue;
+            if (Bukkit.getPlayer(entry.getKey()) != null) count++;
         }
-        for (UUID playerId : previousGlowing.keySet().toArray(UUID[]::new)) {
-            clearCarrierGlow(playerId);
+        return count;
+    }
+
+    private void refreshHud() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (teamOf(player) == null) {
+                restoreHud(player);
+            } else {
+                updateHud(player);
+            }
         }
-        flagCarrier.clear();
+    }
+
+    private void updateHud(Player player) {
+        UUID playerId = player.getUniqueId();
+        if (!plugin.getConfig().getBoolean("match.sidebar-enabled", true)) {
+            restoreHud(player);
+            return;
+        }
+
+        Scoreboard board = gameScoreboards.get(playerId);
+        if (board == null) {
+            var manager = Bukkit.getScoreboardManager();
+            if (manager == null) return;
+            originalScoreboards.put(playerId, player.getScoreboard());
+            board = manager.getNewScoreboard();
+            Objective objective = board.registerNewObjective("bluedart", "dummy",
+                    BlueDartPlugin.color("&9&lBLUE&c&lDART"));
+            objective.setDisplaySlot(DisplaySlot.SIDEBAR);
+            gameScoreboards.put(playerId, board);
+            sidebarObjectives.put(playerId, objective);
+            sidebarEntries.put(playerId, new HashSet<>());
+        }
+
+        if (player.getScoreboard() != board) player.setScoreboard(board);
+        Objective objective = sidebarObjectives.get(playerId);
+        if (objective == null) return;
+
+        Set<String> previous = sidebarEntries.get(playerId);
+        for (String entry : previous) board.resetScores(entry);
+        previous.clear();
+
+        Team own = teamOf(player);
+        Team enemy = own.opponent();
+        List<String> lines = new ArrayList<>();
+        lines.add("&8&m----------------");
+        lines.add("&9Blue: &f" + score(Team.BLUE) + "  &cRed: &f" + score(Team.RED));
+        lines.add("&7 ");
+        lines.add("&fYour flag: " + flagStatus(own));
+        lines.add("&fEnemy flag: " + flagStatus(enemy));
+        lines.add("&7  ");
+        lines.add("&eTime: &f" + (state == MatchState.RUNNING
+                ? formatTime(elapsedSeconds) : "&aWAITING"));
+        lines.add("&8bluedart");
+
+        int value = lines.size();
+        for (String rawLine : lines) {
+            String line = BlueDartPlugin.color(rawLine);
+            objective.getScore(line).setScore(value--);
+            previous.add(line);
+        }
+
+        if (state == MatchState.RUNNING) {
+            String actionbar = own.color() + own.displayName() + " &8• "
+                    + "&fYour flag: " + flagStatus(own) + " &8| &fEnemy flag: " + flagStatus(enemy);
+            player.spigot().sendMessage(ChatMessageType.ACTION_BAR,
+                    new TextComponent(BlueDartPlugin.color(actionbar)));
+        } else {
+            player.spigot().sendMessage(ChatMessageType.ACTION_BAR,
+                    new TextComponent(BlueDartPlugin.color(own.color() + own.displayName()
+                            + " &8• &fWaiting for the match to start")));
+        }
+    }
+
+    private String formatTime(int seconds) {
+        int minutes = seconds / 60;
+        int remainder = seconds % 60;
+        return String.format("%02d:%02d", minutes, remainder);
+    }
+
+    private void restoreHud(Player player) {
+        UUID playerId = player.getUniqueId();
+        Scoreboard original = originalScoreboards.remove(playerId);
+        gameScoreboards.remove(playerId);
+        sidebarObjectives.remove(playerId);
+        sidebarEntries.remove(playerId);
+        if (original != null && player.isOnline()) player.setScoreboard(original);
     }
 
     private void teleportToSpawn(Player player, Team team) {
@@ -394,5 +645,25 @@ public final class GameManager {
     private boolean sameWorld(Location first, Location second) {
         return first.getWorld() != null && second.getWorld() != null
                 && first.getWorld().getUID().equals(second.getWorld().getUID());
+    }
+
+    public void cleanup() {
+        if (hudTask != null) {
+            hudTask.cancel();
+            hudTask = null;
+        }
+        for (Team team : Team.values()) {
+            removeFlagDisplay(team);
+            removeDroppedFlag(team);
+        }
+        for (UUID playerId : previousGlowing.keySet().toArray(UUID[]::new)) {
+            clearCarrierGlow(playerId);
+        }
+        for (Player player : Bukkit.getOnlinePlayers()) restoreHud(player);
+        flagCarrier.clear();
+        originalScoreboards.clear();
+        gameScoreboards.clear();
+        sidebarObjectives.clear();
+        sidebarEntries.clear();
     }
 }
