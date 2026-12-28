@@ -29,6 +29,9 @@ economy:
     golden-apple-cost: 35
     ender-pearl-cost: 45
     arrows-cost: 12
+    sword-cost: 55
+    bow-cost: 55
+    armor-cost: 100
   team-upgrades:
     swift-cost: 70
     fortify-cost: 80
